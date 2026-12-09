@@ -1,0 +1,36 @@
+# AI Influencer Studio
+
+Open-source tools to build a **consistent AI character** (same face and body in every photo and video) and to make **AI short films**.
+Everything runs on a rented GPU (Vast.ai, ComfyUI template). All models are free for commercial use (Apache 2.0).
+
+> Want faceless **YouTube documentaries** (like "How Nokia Lost Everything")? Use **[ai-video-studio](https://github.com/YuvSingh02/ai-video-studio)** instead.
+
+| What you want | Where | GPU |
+|---|---|---|
+| Phone-style photos + reels of the character (**start here**) | [`v2/`](v2/README.md) | train 48 GB, use 24–48 GB |
+| How to get the best photos (prompts, settings) | [`GENERATING.md`](GENERATING.md) | |
+| Original v1 pipeline (design → dataset → LoRA) | [`V1_GUIDE.md`](V1_GUIDE.md) | 48 GB |
+| A week of Instagram carousel posts | [`week1.py`](week1.py) | 24–48 GB |
+| 1-minute AI short film with consistent characters | [`short-film/`](short-film/AI_Short_Film_Pipeline.ipynb) | 48 GB |
+| Why v2, what changed, research notes | [`PLAN_v2.md`](PLAN_v2.md) | |
+
+## Files
+```
+├── v2/                    # current pipeline: mira2.py, setup_v2.sh, train configs
+├── inf.py                 # v1 pipeline + shared helpers (v2 imports it, keep it next to v2/)
+├── setup.sh, train.yaml   # v1 setup and LoRA config
+├── week1.py               # 5 carousel posts with captions + US posting times
+├── GENERATING.md          # best settings and prompt recipe
+├── short-film/            # AI short film notebook + "Last Light" example
+└── assets/                # previews
+```
+
+## Where the trained models live
+Hugging Face (private): `yuvraj1205/mira-lora`: v1 LoRA at the root, v2 photo + video LoRAs, dataset and samples in `v2/`.
+
+## Rules we follow
+- The character is original and always labeled as AI (Instagram "AI info" label).
+- Clothed, non-explicit content only.
+- Reference posts are used for pose and composition only, never to copy a real person.
+
+License: code MIT ([LICENSE](LICENSE)), media CC BY-SA ([MEDIA_LICENSE.md](MEDIA_LICENSE.md)).

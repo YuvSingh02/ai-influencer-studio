@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.log
+# rendered outputs (publish videos as release assets, not in git)
+*.mp4
+*.wav
+*.flac
+workspace/
+docvideo/
