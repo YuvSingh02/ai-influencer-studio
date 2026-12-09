@@ -1,0 +1,46 @@
+{
+ "_about": "Batch 1: Mira posts recreated from 5 owner-picked reference posts (pose/composition/vibe only; never the person, face, logos or exact photo). Reference images stay private on the owner's PC: Downloads/content creation/Mira_refs/<post>/.",
+ "posts": [
+  {"id": "post1", "title": "Old-town summer photo dump", "slides": 8, "style": "bright midday sun, hard shadows, phone wide lens, pastel Mediterranean alleys",
+   "outfit": "white ribbed tank top, red floral tiered maxi skirt, layered gold necklaces, small crossbody bag",
+   "shots": [
+    {"ref": "01", "type": "mira", "pose": "full body standing in a white alley, laughing, looking off to the side, arms relaxed"},
+    {"ref": "02", "type": "stock", "query": "narrow cafe alley with tables and lanterns Mediterranean old town"},
+    {"ref": "03", "type": "mira", "pose": "full body walking toward camera in a sunlit alley, looking down at the ground, skirt moving"},
+    {"ref": "04", "type": "stock", "query": "souvenir shop magnets display street"},
+    {"ref": "05", "type": "mira", "pose": "full body walking in a wide street shot, small in frame, scooter parked nearby"},
+    {"ref": "06", "type": "stock", "query": "busy old town shopping street summer people"},
+    {"ref": "07", "type": "mira", "pose": "detail crop from chin to waist: tank top, layered necklaces, crossbody bag strap, no face"},
+    {"ref": "08", "type": "mira", "pose": "full body leaning against a sunny wall, looking down, one foot crossed"}]},
+  {"id": "post2", "title": "Cliff beach day", "slides": 7, "style": "turquoise water, white pebbles, harsh sun, travel photo",
+   "outfit": "black bikini, light pink baseball cap",
+   "shots": [
+    {"ref": "01", "type": "mira", "pose": "full body standing ankle-deep in clear water, side view, hand adjusting cap, cliffs behind"},
+    {"ref": "02", "type": "stock", "query": "white cliff beach turquoise water aerial crowded beach"},
+    {"ref": "03", "type": "mira", "pose": "sitting on pebbles at the waterline, shot from above, leaning back on hands, looking up"},
+    {"ref": "04", "type": "stock", "query": "turquoise bay limestone cliffs beach umbrellas"},
+    {"ref": "05", "type": "mira", "pose": "selfie from behind at a viewpoint railing, arm extended, beach far below"},
+    {"ref": "06", "type": "stock", "query": "tall white cliff over beach blue sky"},
+    {"ref": "07", "type": "mira", "pose": "sitting on pebbles, different angle, legs bent, smiling at camera"}]},
+  {"id": "post3", "title": "Garden twirl burst", "slides": 4, "style": "overcast soft daylight, green lawn, tall pines, natural motion blur",
+   "outfit": "pastel floral satin slip maxi dress",
+   "shots": [
+    {"ref": "01", "type": "mira", "pose": "full body standing on a lawn, soft smile, arms down"},
+    {"ref": "02", "type": "mira", "pose": "full body mid-spin, dress swirling, slight motion blur"},
+    {"ref": "03", "type": "mira", "pose": "full body, one hand in hair, laughing, walking forward"},
+    {"ref": "04", "type": "mira", "pose": "full body, hand near face, playful smile, looking at camera"}]},
+  {"id": "post4", "title": "Sunset beach flash series", "slides": 5, "style": "blue hour beach, orange horizon, direct on-camera phone flash, waist-up",
+   "outfit": "oversized burgundy sweatshirt (plain, no logos)",
+   "shots": [
+    {"ref": "01", "type": "mira", "pose": "waist-up looking back over her shoulder, finger touching lip"},
+    {"ref": "02", "type": "mira", "pose": "back view, hair falling down her back, facing the sea"},
+    {"ref": "03", "type": "mira", "pose": "waist-up facing camera, neutral direct stare, hair over shoulders"},
+    {"ref": "04", "type": "mira", "pose": "back view three-quarter, head turned slightly"},
+    {"ref": "05", "type": "mira", "pose": "waist-up, wind blowing hair across her face"}]},
+  {"id": "reel5", "title": "Get ready with me (GRWM)", "seconds": 12, "style": "phone propped on the sink, static front camera, warm bathroom light, one continuous shot",
+   "outfit": "silver satin camisole",
+   "beats": ["settles in front of the camera, small wave", "applies lip gloss", "taps highlighter on cheekbones with a brush", "sprays perfume on neck", "hair flip and smile at the end"],
+   "text_overlays": ["morning routine", "lip gloss", "highlighter", "perfume"],
+   "rules": "unbranded products only; one continuous shot made with last-frame chaining"}
+ ]
+}
