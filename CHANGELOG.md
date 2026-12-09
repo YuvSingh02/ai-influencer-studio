@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-09
+### Added
+- **v2 pipeline** (`v2/mira2.py`): 200 phone-style candidates from the v1 LoRA + Realstagram realism LoRA, automatic face scoring (OpenCV YuNet + SFace), balanced 40-photo dataset (40/35/25 close/half/full).
+- Photo LoRA v2 (Z-Image Turbo, step 2500) and video LoRA (Wan 2.2 14B, high + low noise).
+- Image-to-video clips and multi-clip reels (`clip`, `reel`), tested on an RTX A6000.
+- `week1.py`: 5 Instagram carousel posts with captions and US posting times.
+- Repo split from ai-video-studio; short-film notebook moved here.
+### Changed
+- Body prompt for generation ("toned slim-waisted figure") to hit the ~25 % body-fat target.
+
+## [1.0.0] - 2026-12-08
+### Added
+- v1 pipeline (`inf.py`): character design, Qwen-Image-Edit dataset, Z-Image Turbo LoRA (AI-Toolkit), checkpoint testing, Hugging Face upload, `gen`.
+- Beginner guide (`V1_GUIDE.md`) and generation guide (`GENERATING.md`).
+
+[Unreleased]: https://github.com/YuvSingh02/ai-influencer-studio/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/YuvSingh02/ai-influencer-studio/releases/tag/v2.0.0
