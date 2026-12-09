@@ -13,6 +13,16 @@ Everything runs on a rented GPU (Vast.ai, ComfyUI template). All models are free
 | A week of Instagram carousel posts | [`week1.py`](week1.py) | 24–48 GB |
 | 1-minute AI short film with consistent characters | [`short-film/`](short-film/AI_Short_Film_Pipeline.ipynb) | 48 GB |
 | Why v2, what changed, research notes | [`PLAN_v2.md`](PLAN_v2.md) | |
+| v3 research (realism, emotions, reference posts, continuous reels) | [`docs/RESEARCH_v3.md`](docs/RESEARCH_v3.md) | |
+| v4 plan: Mira as a virtual model for brands (paid shoots) | [`docs/PLAN_v4_brand_modelling.md`](docs/PLAN_v4_brand_modelling.md) | |
+
+## Roadmap
+| Version | Status | Purpose |
+|---|---|---|
+| v1 | ✅ done | first character LoRA |
+| v2 | ✅ done | phone-photo realism, photo + video LoRAs |
+| v3 | 🔨 code ready, training next session | emotions, 50 % full body, face-detail, reference posts, continuous reels (Mira's Instagram) |
+| v4 | 📝 planned | brand shoots: dress try-on, product in hand, product reels (paid work) |
 
 ## Files
 ```
