@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 ### Added
+- `docs/ROADMAP.md` (v1–v5, v3 = emotions, v4 = client products, acceptance tests) and `docs/BUSINESS_PLAN.md` (virtual model for brands).
+### Added
 - `v3/refs_batch1.json`: shot lists for 4 carousels + 1 reel recreated from owner-picked reference posts.
 - `docs/RESEARCH_v3.md`: research and plan for v3 (dataset mix, real-photo look, reference posts, continuous reels).
 
