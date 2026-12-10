@@ -62,3 +62,15 @@ Results, Dec 10 2026: [`../docs/AUDIT_face_identity.md`](../docs/AUDIT_face_iden
 ```bash
 /venv/main/bin/python face_audit.py      # writes face_audit.json / .csv and sheets/face_audit_worst.jpg
 ```
+
+## v3.1 (in training, Dec 10 2026): identity locked by the quality gate
+- **Gate** (`qc.py`): every photo is compared with the 40 approved v2 photos (`base/`). Calibration: each approved photo vs the others scores ≥ 0.467. Training photos must score **≥ 0.47**, posts/brand photos **≥ 0.45**; failures are regenerated (up to 5 tries) or dropped. Every decision goes to `qc_log.jsonl`.
+- **Recipe test** (`qc_exp.py`, 8 prompts, score vs approved set): v2 LoRA 1.0 + v2 face pass (denoise 0.5) = 0.472 (best); v2 0.9 = 0.432; old v3 recipe = 0.425; v3 0.65 = 0.420. Delivered v3 carousels = 0.36.
+- **Dataset** (`build_v31.py`): 40 approved v2 photos + 27 new gated photos (48 made, 39 passed the gate, 12 rejected by eye for exaggerated bust / low necklines) = 67.
+- **Training**: `train_photo_v31.yaml` (as v3, differential output preservation lowered to 0.5 so identity wins).
+- **Checkpoint gate** (`ckpt_gate.py <step>`): 8 fixed prompts per checkpoint; a checkpoint is used only if it beats the current setup.
+```bash
+/venv/main/bin/python build_v31.py make 48 && /venv/main/bin/python build_v31.py reject "n01,n04" && /venv/main/bin/python build_v31.py assemble
+cd /workspace/ai-toolkit && . /workspace/aitk_venv/bin/activate && python run.py /workspace/influencer/train_photo_v31.yaml
+/venv/main/bin/python ckpt_gate.py 1500     # score a checkpoint
+```
