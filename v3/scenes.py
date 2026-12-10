@@ -117,8 +117,8 @@ def wf_cutout(img_name, prefix):
 
 FRAMING = {   # person height as a share of the photo height, and where her feet / bottom edge sit
     "full": dict(h=0.80, bottom=0.97),    # whole body, feet near the bottom like a friend's photo from 3-4 m
-    "knees": dict(h=1.25, bottom=1.30),   # knees-up: scaled so the bottom of the frame cuts at the knees
-    "half": dict(h=1.70, bottom=1.75),    # waist-up
+    "knees": dict(h=0.92, bottom=1.02),   # knees-up (tested Dec 10: 1.25 made her fill the whole frame, too close)
+    "half": dict(h=1.15, bottom=1.20),    # waist-up
 }
 
 def _match_colour(person, scene_region, mask, strength=0.6):
@@ -155,13 +155,13 @@ def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", 
     face = [tuple(x) for x in cfg.get("face", [["mira_v2.safetensors", 1.0]])]
     sc = cv2.imread(scene); H, Wd = sc.shape[:2]; s = 1600 / max(H, Wd); sc = cv2.resize(sc, (int(Wd * s), int(H * s))); H, Wd = sc.shape[:2]
     light = describe_light(sc)     # light like the real photo (warm/cool, bright/dim, from which side)
-    shot = {"full": "full-length photo, her whole body visible from head to feet",
+    shot = {"full": "full-length photo, her whole body visible from head to toe including both shoes, small in the frame with space above her head",
             "knees": "photo from the knees up", "half": "waist-up photo"}[framing]
     pr = f"{m.TRIGGER}, {m.AGE} {m.BODY}, {m.SIGN}, {shot}, {action}, {m.EMOTIONS.get(emo, emo)}, wearing {outfit}, standing in front of a plain light grey wall, {light}. {m.PHONE}"
     tag = os.path.splitext(os.path.basename(scene))[0] + "_" + os.path.basename(os.path.dirname(scene)); F = FRAMING[framing]
 
     def attempt(k):
-        src = post(m.wf_photo(pr, f"infl/comp/{tag}_src{k}", body, w=896, h=1344, seed=5100 + k))[0]
+        src = post(m.wf_photo(pr, f"infl/comp/{tag}_src{k}", body, w=768, h=1536, seed=5100 + k))[0]
         m.face_detail(src, pr, face)
         shutil.copy(src, f"{m.INP}/cut_{tag}_{k}.png")
         mask_p = post(wf_cutout(f"cut_{tag}_{k}.png", f"infl/comp/{tag}_mask{k}"))[0]
