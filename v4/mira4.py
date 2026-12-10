@@ -135,7 +135,8 @@ STUDIO_VIEWS = {
 STUDIO_BODY = "with a natural healthy figure, average slim build and natural proportions"
 STUDIO_STYLE = ("full-length e-commerce fashion catalog photo, her whole body visible from head to toe including her shoes, "
                 "plain seamless pure white studio backdrop, soft even studio lighting, sharp focus, realistic skin texture, high-end online store photo")
-GARMENT_DE_MAX, PATTERN_RANGE, BODY_TOL = 12.0, (0.5, 2.0), 0.12
+GARMENT_DE_MAX, PATTERN_RANGE, BODY_TOL = 10.0, (0.6, 1.8), 0.12
+# Calibrated Dec 10 on the Andie swimsuit: same product dE 2.6-6.1, pattern 0.81-1.66; other products dE 25.7-34.5.
 
 def wf_cutout(img_name, prefix):
     """BiRefNet (MIT, built into ComfyUI) person mask -> saved as an image."""
@@ -239,6 +240,8 @@ def body_ratios(img_path, tag):
     they are skin) at shoulders, narrowest waist and widest hips, divided by her height."""
     import cv2, numpy as np
     img = cv2.imread(img_path); gm, pm = _garment_mask(img, img_path, "body_" + tag)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(gm)
+    if n > 1: gm = (lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))).astype(np.uint8)   # the garment itself, no specks
     ys = np.where(pm.any(1))[0]; gy = np.where(gm.any(1))[0]
     if len(ys) < 50 or len(gy) < 30: return None
     hgt = float(ys.max() - ys.min()); g0, g1 = gy.min(), gy.max(); gh = g1 - g0
