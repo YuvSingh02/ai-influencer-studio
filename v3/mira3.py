@@ -178,7 +178,7 @@ def to_insta(src, dst):
     from PIL import Image
     Image.open(src).convert("RGB").resize((1080, 1350), Image.LANCZOS).save(dst, quality=94)
 
-def stage_post(refs_json, post_id, w_lora=0.9, w_real=0.5):
+def stage_post(refs_json, post_id, w_lora=0.65, w_real=0.4):   # tested Dec 10 (v3 final, step 3400): 0.65 body + face pass at 1.0 = natural body, outfits followed
     spec = next(p for p in json.load(open(refs_json))["posts"] if p["id"] == post_id)
     d = f"{W}/posts_v3/{post_id}"; os.makedirs(d, exist_ok=True); files = []
     loras = [(LORA_V3 if os.path.exists(f"{CU}/models/loras/{LORA_V3}") else LORA_V2, float(w_lora)), (REAL, float(w_real))]
@@ -190,7 +190,7 @@ def stage_post(refs_json, post_id, w_lora=0.9, w_real=0.5):
         emo = s.get("emo") or ("laughing" if "laugh" in s["pose"] else "soft smile" if "smil" in s["pose"] else "neutral")
         pr = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {s['pose']}, {EMOTIONS.get(emo, emo)}, wearing {spec['outfit']}, {spec['style']}. {PHONE}"
         out = post(wf_photo(pr, f"infl/posts_v3/{post_id}_{i}", loras, w=1024, h=1280))[0]
-        tmp = f"{d}/raw_{i+1:02d}.png"; shutil.copy(out, tmp); face_detail(tmp, pr, loras); to_insta(tmp, dst); files.append(dst)
+        tmp = f"{d}/raw_{i+1:02d}.png"; shutil.copy(out, tmp); face_detail(tmp, pr, [(loras[0][0], 1.0)]); to_insta(tmp, dst); files.append(dst)
         print(post_id, i + 1, "done", flush=True)
     sheet(files, f"{W}/sheets/{post_id}.jpg", cols=4, w=260, labels=[f"{i+1:02d}" for i in range(len(files))])
 
@@ -198,11 +198,11 @@ def stage_post(refs_json, post_id, w_lora=0.9, w_real=0.5):
 def stage_reel(refs_json, reel_id, w=720, h=1280):
     spec = next(p for p in json.load(open(refs_json))["posts"] if p["id"] == reel_id)
     d = f"{W}/reels_v3/{reel_id}"; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    loras = [(LORA_V3 if os.path.exists(f"{CU}/models/loras/{LORA_V3}") else LORA_V2, 0.9), (REAL, 0.4)]
+    loras = [(LORA_V3 if os.path.exists(f"{CU}/models/loras/{LORA_V3}") else LORA_V2, 0.65), (REAL, 0.4)]
     first = (f"{TRIGGER}, {AGE} {BODY}, {SIGN}, waist-up video frame from a phone propped on the bathroom sink, she faces the camera, "
              f"{EMOTIONS['soft smile']}, wearing {spec['outfit']}, {spec['style']}. {PHONE}")
     start = post(wf_photo(first, f"infl/reels_v3/{reel_id}_start", loras, w=w, h=h))[0]
-    face_detail(start, first, loras); cur = f"{reel_id}_s0.png"; shutil.copy(start, f"{INP}/{cur}")
+    face_detail(start, first, [(loras[0][0], 1.0)]); cur = f"{reel_id}_s0.png"; shutil.copy(start, f"{INP}/{cur}")
     n = 0
     for bi, beat in enumerate(spec["beats"]):
         motion = (f"{beat}, static camera on a tripod, one continuous shot, natural expressive face, smooth realistic hand movement")
