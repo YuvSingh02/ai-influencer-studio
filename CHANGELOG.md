@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 ### Added
+- `v3/README.md`, `v4/README.md`: copy-paste guides. `v3/face_audit.py` + `docs/AUDIT_face_identity.md`: face identity audit (v3 drift found).
 - v3 final LoRA (step 3400): 48-image emotion dataset + 19 everyday-outfit images (`dataset_v3b`), natural-body prompt; carousels use body 0.65 + face pass 1.0. Weights on Hugging Face `v3/mira_v3.safetensors`.
 - v4 `wear`: exact garment try-on with FASHN VTON v1.5 (Apache-2.0) + refine + face pass; varied poses per take (`WEAR_SHOTS`).
 - v4 `label_auto`: pastes the real product (exact label) over the generated one, fingers kept on top.
