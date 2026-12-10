@@ -176,49 +176,48 @@ def _skin(img_bgr):
     y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
     return ((y[..., 1] > 135) & (y[..., 1] < 175) & (y[..., 2] > 85) & (y[..., 2] < 130))
 
-def garment_check(product_img, base_img, raw_img, out_img, ptype="model", tag="g"):
-    """Garment accuracy vs the client's product photo.
-    Garment area in the result = what FASHN changed between the base photo and the try-on (base vs raw).
-    Garment area in the product photo = the product (flat-lay: non-white) or the outfit on their model (person minus skin and head).
-    Pass: colour palette Delta E <= GARMENT_DE_MAX and pattern (edge) density ratio inside PATTERN_RANGE."""
+def _garment_mask(img_bgr, path, tag):
+    """Clothing pixels = person (BiRefNet) minus skin minus head/hair (top 17 % of the person). Same rule for the
+    client's photo and for Mira's photo, so the two are compared like for like."""
+    import numpy as np
+    pm = (person_mask(path, tag) > 127).astype(np.uint8)
+    ys = np.where(pm.any(1))[0]
+    if len(ys): pm[: ys.min() + int(0.17 * (ys.max() - ys.min()))] = 0
+    return (pm & ~_skin(img_bgr)).astype(np.uint8), pm
+
+def garment_check(product_img, out_img, ptype="model", tag="g"):
+    """Garment accuracy vs the client's product photo: colour palette Delta E (<= GARMENT_DE_MAX) and pattern
+    (edge density) ratio inside PATTERN_RANGE, both measured on the clothing pixels only."""
     import cv2, numpy as np
-    raw = cv2.imread(raw_img); base = cv2.resize(cv2.imread(base_img), (raw.shape[1], raw.shape[0]))
-    diff = np.linalg.norm(cv2.cvtColor(raw, cv2.COLOR_BGR2LAB).astype(np.float32) - cv2.cvtColor(base, cv2.COLOR_BGR2LAB).astype(np.float32), axis=2)
-    gm = ((diff > 18) & ~_skin(raw)).astype(np.uint8)
-    gm = cv2.morphologyEx(cv2.morphologyEx(gm, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
-    out = cv2.imread(out_img); gm_o = cv2.resize(gm, (out.shape[1], out.shape[0]), interpolation=cv2.INTER_NEAREST)
-    prod = cv2.imread(product_img)
-    if ptype == "flat-lay":
-        pm = (cv2.cvtColor(prod, cv2.COLOR_BGR2GRAY) < 235).astype(np.uint8)
-    else:
-        pm = (person_mask(product_img, "prod_" + tag) > 127).astype(np.uint8)
-        ys = np.where(pm.any(1))[0]
-        if len(ys): pm[: ys.min() + int(0.17 * (ys.max() - ys.min()))] = 0        # drop the model's head and hair
-        pm = pm & ~_skin(prod)
+    out, prod = cv2.imread(out_img), cv2.imread(product_img)
+    gm_o, _ = _garment_mask(out, out_img, "out_" + tag)
+    if ptype == "flat-lay": pm = (cv2.cvtColor(prod, cv2.COLOR_BGR2GRAY) < 235).astype(np.uint8)
+    else: pm, _ = _garment_mask(prod, product_img, "prod_" + tag)
     p_out, p_prod = _palette(out, gm_o), _palette(prod, pm)
-    if p_out is None or p_prod is None:
-        return dict(ok=False, de=None, pattern=None, reason="garment area not found")
+    if p_out is None or p_prod is None: return dict(ok=False, de=None, pattern=None, reason="garment area not found")
     de = _palette_distance(p_out, p_prod)
-    ed_o, ed_p = _edge_density(out, gm_o), _edge_density(prod, pm)
-    ratio = (ed_o + 1e-3) / (ed_p + 1e-3)
-    ok = de <= GARMENT_DE_MAX and PATTERN_RANGE[0] <= ratio <= PATTERN_RANGE[1]
+    ratio = (_edge_density(out, gm_o) + 1e-3) / (_edge_density(prod, pm) + 1e-3)
+    ok = bool(de <= GARMENT_DE_MAX and PATTERN_RANGE[0] <= ratio <= PATTERN_RANGE[1])
     reason = "pass" if ok else ("colour off (dE %.1f > %.0f)" % (de, GARMENT_DE_MAX) if de > GARMENT_DE_MAX else "pattern off (ratio %.2f)" % ratio)
-    return dict(ok=ok, de=round(de, 1), pattern=round(ratio, 2), reason=reason)
+    return dict(ok=ok, de=round(float(de), 1), pattern=round(float(ratio), 2), reason=reason)
 
 def body_ratios(img_path, tag):
-    """Silhouette widths / body height at shoulders, waist and hips (front views on a plain background)."""
-    import numpy as np
-    m = person_mask(img_path, "body_" + tag) > 127
-    ys = np.where(m.any(1))[0]
-    if len(ys) < 50: return None
-    top, bot = ys.min(), ys.max(); hgt = bot - top
-    wid = lambda f: float(m[top + int(f * hgt)].sum()) / hgt
-    return dict(shoulder=round(wid(0.20), 3), waist=round(wid(0.40), 3), hip=round(wid(0.52), 3))
+    """Torso proportions from a front, full-length photo: widths of the clothing silhouette (arms excluded because
+    they are skin) at shoulders, narrowest waist and widest hips, divided by her height."""
+    import cv2, numpy as np
+    img = cv2.imread(img_path); gm, pm = _garment_mask(img, img_path, "body_" + tag)
+    ys = np.where(pm.any(1))[0]; gy = np.where(gm.any(1))[0]
+    if len(ys) < 50 or len(gy) < 30: return None
+    hgt = float(ys.max() - ys.min()); g0, g1 = gy.min(), gy.max(); gh = g1 - g0
+    w = lambda y: float(gm[y].sum())
+    band = lambda a, b: range(g0 + int(a * gh), g0 + int(b * gh))
+    return dict(shoulder=round(w(g0 + int(0.1 * gh)) / hgt, 3), waist=round(min(w(y) for y in band(0.35, 0.65)) / hgt, 3),
+                hip=round(max(w(y) for y in band(0.70, 0.95)) / hgt, 3))
 
 def body_check(r, ref):
     if not r or not ref: return dict(ok=True, reason="no reference", dev=None)
     dev = max(abs(r[k] - ref[k]) / ref[k] for k in ("shoulder", "waist", "hip"))
-    return dict(ok=dev <= BODY_TOL, dev=round(dev, 3), reason="pass" if dev <= BODY_TOL else "body proportions off by %d%%" % (100 * dev))
+    return dict(ok=bool(dev <= BODY_TOL), dev=round(float(dev), 3), reason="pass" if dev <= BODY_TOL else "body proportions off by %d%%" % (100 * dev))
 
 def stage_studio(category, garment_img, desc, views="front,three-quarter,back", ptype="model", tries=3, emo="soft smile"):
     """White-background catalog shots of a client's exact garment, every take gated (face, garment, body).
@@ -256,22 +255,23 @@ def stage_studio(category, garment_img, desc, views="front,three-quarter,back", 
             try: face_detail(dst, ref_p, face)
             finally: _m3.wf_refine = _keep
             fr = qc.check(dst) if v != "back" else dict(ok=True, id=None, reason="back view: face not required")
-            gr = garment_check(garment_img, base, raw, dst, ptype, f"{tag}_{v}_{k}")
+            gr = garment_check(garment_img, dst, ptype, f"{tag}_{v}_{k}")
             br = body_check(body_ratios(dst, f"{tag}_{v}_{k}"), ref_body) if v == "front" else dict(ok=True, reason="front view only", dev=None)
-            ok = fr["ok"] and gr["ok"] and br["ok"]
+            ok = bool(fr["ok"] and gr["ok"] and br["ok"])
             r = dict(ok=ok, face=fr, garment=gr, body=br); qc.log(dst, dict(ok=ok, id=fr.get("id"), reason="; ".join(x["reason"] for x in (fr, gr, br))), dict(tag=f"studio_{tag}_{v}", attempt=k + 1))
             print("  STUDIO %s %s try %d: face %s | garment %s | body %s" % (tag, v, k + 1, fr["reason"], gr["reason"], br["reason"]), flush=True)
             score = (ok, (fr.get("id") or 0.5) - (gr.get("de") or 99) / 100)
             if best is None or score > best[0]: best = (score, dst, r)
             if ok: break
         final = f"{d}/{v}.png"; shutil.copy(best[1], final); files.append(final); report[v] = best[2]
-    json.dump(report, open(f"{d}/qc_studio.json", "w"), indent=1)
+    json.dump(report, open(f"{d}/qc_studio.json", "w"), indent=1, default=str)
     sheet(files + [garment_img], f"{W}/sheets/studio_{tag}.jpg", cols=len(files) + 1, w=280, labels=list(report) + ["client item"])
     print("STUDIO ->", d, {v: r["ok"] for v, r in report.items()})
     return files, report
 
 def body_reference(*imgs):
-    """Mira's reference body proportions from approved front-view photos on a plain background -> body_ref.json."""
+    """Mira's reference body: torso proportions from front, full-length photos the owner approved -> body_ref.json.
+    Dec 10: set from the visually approved white-studio front takes (natural, not skinny)."""
     import json, numpy as np
     rs = [r for r in (body_ratios(p, "ref%d" % i) for i, p in enumerate(imgs)) if r]
     ref = {k: round(float(np.median([r[k] for r in rs])), 3) for k in ("shoulder", "waist", "hip")}
