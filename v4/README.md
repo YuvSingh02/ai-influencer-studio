@@ -22,6 +22,18 @@ Not used on purpose: IDM-VTON and CatVTON (non-commercial licenses). See [`../do
 - Body: automatic silhouette check was unreliable and is off; body = identity recipe + visual check of `sheets/studio_<item>.jpg`.
 - Up to 3 takes per view; the gate report is `posts_v4/studio_<item>/qc_studio.json`.
 
+## Copy-paste: brand-new GPU, from zero (Vast.ai ComfyUI template, 48 GB, HF_TOKEN set in the Vast account env)
+```bash
+cd /workspace && git clone https://github.com/YuvSingh02/ai-influencer-studio.git
+mkdir -p /workspace/influencer && cp ai-influencer-studio/*.py ai-influencer-studio/v2/* ai-influencer-studio/v3/* ai-influencer-studio/v4/* /workspace/influencer/
+bash /workspace/influencer/setup_v2.sh          # Z-Image, realism LoRA, face models, Mira LoRAs (v1, v2, video) from Hugging Face
+bash /workspace/ai-influencer-studio/v3/setup_v3.sh   # + Qwen edit model
+bash /workspace/ai-influencer-studio/v4/setup_v4.sh   # + Qwen 2511, FASHN try-on, BiRefNet, identity gate (base/ photos, settings)
+cd /workspace/influencer && mkdir -p brands     # put the client's product photos here
+/venv/main/bin/python mira4.py studio one-pieces brands/swim.jpg "a burgundy ribbed one-piece swimsuit" "front,three-quarter,back"
+```
+What gets downloaded (about 100 GB, 20-30 min): public models from their official repos (not copied into our repo), and only Mira's own files (LoRAs, approved photos) from the private Hugging Face repo.
+
 ## Copy-paste: setup (after v3 setup)
 ```bash
 bash /workspace/influencer/setup_v4.sh       # FASHN VTON v1.5 in its own venv + weights; Qwen-Image-Edit 2511 + 4-step Lightning
