@@ -1,12 +1,15 @@
 """Identity quality gate: every generated photo is compared with Mira's base photos before it is accepted.
 
-Base photos: refs/*.png (design G0-G2 = the original chosen face, plus v1 dataset photos).
+Base photos: base/*.png = the 40 approved v2 training photos (the Mira the owner signed off; same phone-photo
+style as new content). Copy them once:  mkdir -p base && cp hf_base/v2/dataset_v2/*.png base/
+Calibration (Dec 10, 2026): each approved photo vs the other 39 scores mean 0.546, 5th percentile 0.489, min 0.467.
 Check (all must pass):
   1. a face is found and is at least MIN_FACE px wide (scenery-only slides skip the gate)
   2. identity = mean SFace cosine vs the base photos >= threshold
-       ID_DATASET = 0.40  for training photos (strict: what the LoRA learns)
-       ID_CONTENT = 0.38  for posts / brand shoots (v1/v2 training sets score 0.43-0.56, min 0.43)
-     OpenCV's same-person threshold for SFace is 0.363.
+       ID_DATASET = 0.47  training photos: at least as close as the worst approved photo
+       ID_CONTENT = 0.45  posts / brand shoots
+     (OpenCV's generic same-person threshold for SFace is 0.363; ours is stricter.)
+  id_g1 = similarity to the original design face (refs/design_G1.png), reported only.
 If a photo fails, the caller regenerates it with a new seed (gate()), up to `tries` times, and keeps the best.
 Every decision is appended to qc_log.jsonl so the run can be audited later.
 
@@ -19,7 +22,7 @@ import numpy as np
 
 W = os.environ.get("MIRA_W", "/workspace/influencer")
 ONNX = "/workspace/ComfyUI/models/onnx/"
-ID_DATASET, ID_CONTENT, MIN_FACE = 0.40, 0.38, 60
+ID_DATASET, ID_CONTENT, MIN_FACE = 0.47, 0.45, 60
 _T = {}
 
 def _tools():
@@ -28,9 +31,9 @@ def _tools():
         _T["cv2"] = cv2
         _T["det"] = cv2.FaceDetectorYN.create(ONNX + "face_detection_yunet_2023mar.onnx", "", (320, 320), 0.7)
         _T["rec"] = cv2.FaceRecognizerSF.create(ONNX + "face_recognition_sface_2021dec.onnx", "")
-        refs = sorted(glob.glob(W + "/refs/*.png")); assert refs, "put Mira's base photos in refs/"
-        _T["refs"] = [e for e in (_embed(p)[0] for p in refs) if e is not None]
-        g1 = [p for p in refs if "G1" in p]
+        base = sorted(glob.glob(W + "/base/*.png")); assert base, "put the approved Mira photos in base/ (see top of qc.py)"
+        _T["refs"] = [e for e in (_embed(p)[0] for p in base) if e is not None]
+        g1 = sorted(glob.glob(W + "/refs/*G1*.png"))
         _T["g1"] = _embed(g1[0])[0] if g1 else None
     return _T
 
