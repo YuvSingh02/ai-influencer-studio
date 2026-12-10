@@ -144,17 +144,22 @@ def label_auto(photo, product_img, out=None, pad=1.0):
     k = 1 + int(np.argmax(st_[1:, cv2.CC_STAT_AREA])); x, y, w, h = st_[k, :4]
     prod, a = prod[y:y + h, x:x + w], ((lab[y:y + h, x:x + w] == k) * 255).astype(np.uint8)
     # product colour -> where is the generated product in the photo
-    hsv_p = cv2.cvtColor(prod, cv2.COLOR_BGR2HSV)[a > 0]; hue = int(np.median(hsv_p[:, 0])); sat = int(np.median(hsv_p[:, 1]))
+    hsv_p = cv2.cvtColor(prod, cv2.COLOR_BGR2HSV)[a > 0]
+    hsv_p = hsv_p[hsv_p[:, 1] > 80] if (hsv_p[:, 1] > 80).sum() > 100 else hsv_p     # the coloured part (not white cap/label)
+    hue = int(np.median(hsv_p[:, 0])); sat = int(np.median(hsv_p[:, 1])); val = int(np.median(hsv_p[:, 2]))
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     dh = np.minimum(abs(hsv[:, :, 0].astype(int) - hue), 180 - abs(hsv[:, :, 0].astype(int) - hue))
-    m = ((dh < 10) & (hsv[:, :, 1] > max(60, sat * 0.5)) & (hsv[:, :, 2] > 40)).astype(np.uint8)
+    # strict: skin and hair share warm hues, so demand the product's high saturation and similar brightness
+    m = ((dh < 7) & (hsv[:, :, 1] > max(110, sat * 0.75)) & (abs(hsv[:, :, 2].astype(int) - val) < 70)).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
     n, lab2, st2, _ = cv2.connectedComponentsWithStats(m)
     if n < 2: print("label_auto: product not found"); return photo
-    k2 = 1 + int(np.argmax(st2[1:, cv2.CC_STAT_AREA])); bx, by, bw, bh = st2[k2, :4]
+    ok = [i for i in range(1, n) if st2[i, cv2.CC_STAT_AREA] < 0.12 * m.size and st2[i, 3] > st2[i, 2] * 0.8]   # small, upright
+    if not ok: print("label_auto: product not found"); return photo
+    k2 = max(ok, key=lambda i: st2[i, cv2.CC_STAT_AREA]); bx, by, bw, bh = st2[k2, :4]
     # the coloured body is usually below a cap/pump: scale so the coloured part of the real product matches bh
     hp = cv2.cvtColor(prod, cv2.COLOR_BGR2HSV); dhp = np.minimum(abs(hp[:, :, 0].astype(int) - hue), 180 - abs(hp[:, :, 0].astype(int) - hue))
-    rows = np.where(((dhp < 10) & (hp[:, :, 1] > max(60, sat * 0.5)) & (a > 0)).any(1))[0]
+    rows = np.where(((dhp < 7) & (hp[:, :, 1] > max(110, sat * 0.75)) & (a > 0)).any(1))[0]
     body_h = (rows[-1] - rows[0] + 1) if len(rows) else h; s = bh / body_h * float(pad)
     P = cv2.resize(prod, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA); A = cv2.resize(a, (P.shape[1], P.shape[0]))
     top = int(by - (rows[0] if len(rows) else 0) * s); left = int(bx + bw / 2 - P.shape[1] / 2)
