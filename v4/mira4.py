@@ -166,24 +166,57 @@ def _palette_distance(p1, p2):
     d = np.linalg.norm(c1[:, None] - c2[None], axis=2)              # Delta E 76
     return float((w1 * d.min(1)).sum() / 2 + (w2 * d.min(0)).sum() / 2)
 
-def _edge_density(img_bgr, mask):
+def _edge_density(img_bgr, mask, size=400):
+    """Pattern/print amount: edge density inside the garment, after scaling the garment to the same height (size px)
+    in both photos, so a close-up product shot and a full-length photo are compared at the same detail level."""
     import cv2, numpy as np
-    e = cv2.Canny(cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY), 60, 160)
-    return float((e[mask > 0] > 0).mean()) if (mask > 0).sum() > 200 else 0.0
+    ys, xs = np.where(mask > 0)
+    if len(ys) < 200: return 0.0
+    crop = img_bgr[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]; mk = mask[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]
+    s = size / crop.shape[0]; crop = cv2.resize(crop, (max(1, int(crop.shape[1] * s)), size), interpolation=cv2.INTER_AREA)
+    mk = cv2.resize(mk, (crop.shape[1], size), interpolation=cv2.INTER_NEAREST)
+    e = cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), (3, 3), 0), 60, 160)
+    return float((e[mk > 0] > 0).mean())
 
-def _skin(img_bgr):
-    import cv2
+def _face_skin_lab(img_bgr):
+    """Median L*a*b* of the cheeks/forehead of the biggest face (YuNet), or None if no face."""
+    import cv2, numpy as np, qc
+    t = qc._tools(); det = t["det"]; h, w = img_bgr.shape[:2]; det.setInputSize((w, h)); _, f = det.detect(img_bgr)
+    if f is None or not len(f): return None
+    x, y, fw, fh = [int(v) for v in max(f, key=lambda r: r[2] * r[3])[:4]]
+    patch = img_bgr[y + int(0.35 * fh): y + int(0.75 * fh), x + int(0.2 * fw): x + int(0.8 * fw)]
+    return np.median(cv2.cvtColor(patch, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32), 0) if patch.size else None
+
+def _skin(img_bgr, ref_lab=None):
+    """Skin pixels. With a reference skin colour (her own face) this is colour distance < 22 in L*a*b*, which keeps red
+    and pink garments out (Dec 10: the generic YCrCb rule treated a burgundy swimsuit as skin). Without one: YCrCb rule."""
+    import cv2, numpy as np
+    if ref_lab is not None:
+        lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        d = np.sqrt(((lab[..., 1:] - ref_lab[1:]) ** 2).sum(-1) + (0.35 * (lab[..., 0] - ref_lab[0])) ** 2)   # light/shadow tolerant
+        return d < 22
     y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
     return ((y[..., 1] > 135) & (y[..., 1] < 175) & (y[..., 2] > 85) & (y[..., 2] < 130))
 
-def _garment_mask(img_bgr, path, tag):
+def _mira_skin():
+    """Mira's skin colour, from the approved base photos (cached in skin_ref.json). Used for back views (no face)."""
+    import json, glob, numpy as np, cv2
+    p = f"{W}/skin_ref.json"
+    if os.path.exists(p): return np.array(json.load(open(p)), np.float32)
+    v = [x for x in (_face_skin_lab(cv2.imread(f)) for f in sorted(glob.glob(f"{W}/base/*.png"))[:20]) if x is not None]
+    ref = np.median(np.array(v), 0); json.dump(ref.tolist(), open(p, "w")); return ref
+
+def _garment_mask(img_bgr, path, tag, mira=True):
     """Clothing pixels = person (BiRefNet) minus skin minus head/hair (top 17 % of the person). Same rule for the
-    client's photo and for Mira's photo, so the two are compared like for like."""
+    client's photo and for Mira's photo, so the two are compared like for like. Skin colour comes from the photo's own
+    face; for Mira without a visible face (back view) from her approved photos."""
     import numpy as np
-    pm = (person_mask(path, tag) > 127).astype(np.uint8)
+    pm = (person_mask(path, tag) > 127).astype(np.uint8); full = pm.copy()
     ys = np.where(pm.any(1))[0]
     if len(ys): pm[: ys.min() + int(0.17 * (ys.max() - ys.min()))] = 0
-    return (pm & ~_skin(img_bgr)).astype(np.uint8), pm
+    ref = _face_skin_lab(img_bgr)
+    if ref is None and mira: ref = _mira_skin()
+    return (pm & ~_skin(img_bgr, ref)).astype(np.uint8), full
 
 def garment_check(product_img, out_img, ptype="model", tag="g"):
     """Garment accuracy vs the client's product photo: colour palette Delta E (<= GARMENT_DE_MAX) and pattern
@@ -192,7 +225,7 @@ def garment_check(product_img, out_img, ptype="model", tag="g"):
     out, prod = cv2.imread(out_img), cv2.imread(product_img)
     gm_o, _ = _garment_mask(out, out_img, "out_" + tag)
     if ptype == "flat-lay": pm = (cv2.cvtColor(prod, cv2.COLOR_BGR2GRAY) < 235).astype(np.uint8)
-    else: pm, _ = _garment_mask(prod, product_img, "prod_" + tag)
+    else: pm, _ = _garment_mask(prod, product_img, "prod_" + tag, mira=False)
     p_out, p_prod = _palette(out, gm_o), _palette(prod, pm)
     if p_out is None or p_prod is None: return dict(ok=False, de=None, pattern=None, reason="garment area not found")
     de = _palette_distance(p_out, p_prod)
