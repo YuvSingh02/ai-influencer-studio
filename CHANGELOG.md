@@ -9,6 +9,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - `v3/train_photo_v3.yaml`.
 - Client products on Mira (v4): `v4/mira4.py product dress|product <image> "<scene>" [reel]` (Qwen-Image-Edit 2509 try-on / product in hand, face-detail pass, 3 takes, optional continuous reel) and `label` to paste the exact client label.
 - `v3/setup_v3.sh` (adds the edit model).
+- `v3/train_photo_v3.yaml` upgrades: differential output preservation, EMA, 1024–1280 buckets.
+- `docs/PLAN_v4_brand_modelling.md`: v4 = v3 LoRA + edit model for paid brand shoots (dresses, swimwear, skincare; jewellery skipped), acceptance test, offer, client rules. README roadmap.
+- `docs/RESEARCH_v4.md`: try-on model research and licenses (Qwen-Image-Edit 2511, FASHN VTON v1.5).
 - `v3/refs_batch1.json`: shot lists for 4 carousels + 1 reel recreated from owner-picked reference posts.
 - `docs/RESEARCH_v3.md`: research and plan for v3 (dataset mix, real-photo look, reference posts, continuous reels).
 
