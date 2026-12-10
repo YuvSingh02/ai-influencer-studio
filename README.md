@@ -18,14 +18,17 @@ Everything runs on a rented GPU (Vast.ai, ComfyUI template). All models are free
 | v3 research (realism, emotions, reference posts, continuous reels) | [`docs/RESEARCH_v3.md`](docs/RESEARCH_v3.md) | |
 | v4 plan: Mira as a virtual model for brands (paid shoots) | [`docs/PLAN_v4_brand_modelling.md`](docs/PLAN_v4_brand_modelling.md) | |
 | v4 research: try-on models and licenses | [`docs/RESEARCH_v4.md`](docs/RESEARCH_v4.md) | |
+| **v3 guide** (emotions, carousels, reels) | [`v3/README.md`](v3/README.md) | 48 GB |
+| **v4 guide** (client products, catalog) | [`v4/README.md`](v4/README.md) | 48 GB |
+| Face identity audit (Dec 10) | [`docs/AUDIT_face_identity.md`](docs/AUDIT_face_identity.md) | |
 
 ## Roadmap
 | Version | Status | Purpose |
 |---|---|---|
 | v1 | ✅ done | first character LoRA |
 | v2 | ✅ done | phone-photo realism, photo + video LoRAs |
-| v3 | 🔨 code ready, training next session | emotions, 50 % full body, face-detail, reference posts, continuous reels (Mira's Instagram) |
-| v4 | 📝 planned | brand shoots: dress try-on, product in hand, product reels (paid work) |
+| v3 | ⚠ trained (step 3400), face drifted, fix in progress | emotions, 50 % full body, face-detail, reference posts, continuous reels (Mira's Instagram) |
+| v4 | 🔨 working: try-on, product in hand, pitch catalog | brand shoots: dress try-on, product in hand, product reels (paid work) |
 
 ## Files
 ```
@@ -39,7 +42,7 @@ Everything runs on a rented GPU (Vast.ai, ComfyUI template). All models are free
 ```
 
 ## Where the trained models live
-Hugging Face (private): `yuvraj1205/mira-lora`: v1 LoRA at the root, v2 photo + video LoRAs, dataset and samples in `v2/`.
+Hugging Face (private): `yuvraj1205/mira-lora`: v1 LoRA at the root, v2 photo + video LoRAs in `v2/`, v3 LoRA, checkpoints, datasets and audit in `v3/`.
 
 ## Rules we follow
 - The character is original and always labeled as AI (Instagram "AI info" label).

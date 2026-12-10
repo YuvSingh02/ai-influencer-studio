@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 ### Added
+- `v3/README.md`, `v4/README.md`: copy-paste guides. `v3/face_audit.py` + `docs/AUDIT_face_identity.md`: face identity audit (v3 drift found).
+- v3 final LoRA (step 3400): 48-image emotion dataset + 19 everyday-outfit images (`dataset_v3b`), natural-body prompt; carousels use body 0.65 + face pass 1.0. Weights on Hugging Face `v3/mira_v3.safetensors`.
+- v4 `wear`: exact garment try-on with FASHN VTON v1.5 (Apache-2.0) + refine + face pass; varied poses per take (`WEAR_SHOTS`).
+- v4 `label_auto`: pastes the real product (exact label) over the generated one, fingers kept on top.
+- v4 uses Qwen-Image-Edit 2511 + 4-step Lightning when installed; frees ComfyUI VRAM before FASHN.
+- `v4/build_catalog.py`: private pitch-catalog PDF (cover, one page per brand with spec-sample note, packages).
 - `docs/ROADMAP.md` (v1–v5, v3 = emotions, v4 = client products, acceptance tests) and `docs/BUSINESS_PLAN.md` (virtual model for brands).
 - `v3/mira3.py`: agency-digitals + life-shot dataset with emotion captions (50% full body), face-detail pass, reference-post carousels, continuous reels via last-frame chaining.
 - `v3/train_photo_v3.yaml`.
