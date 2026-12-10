@@ -173,7 +173,9 @@ def label_auto(photo, product_img, out=None, pad=1.0):
     # fingers in front: skin pixels of the photo stay on top
     ycc = cv2.cvtColor(roi, cv2.COLOR_BGR2YCrCb)
     skin = ((ycc[:, :, 1] > 135) & (ycc[:, :, 1] < 180) & (ycc[:, :, 2] > 85) & (ycc[:, :, 2] < 135)).astype(np.uint8)
-    skin = skin & (1 - m[y0:y1, x0:x1])          # amber/brown glass also passes the skin test: product pixels are not fingers
+    comp = (lab2 == k2).astype(np.uint8); cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = np.zeros_like(comp); cv2.drawContours(filled, cs, -1, 1, -1)          # fill holes (glass highlights)
+    skin = skin & (1 - filled[y0:y1, x0:x1])     # amber/brown glass also passes the skin test: product pixels are not fingers
     skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     alpha = (A.astype(np.float32) / 255) * (1 - skin.astype(np.float32))
     alpha = cv2.GaussianBlur(alpha, (5, 5), 0)[:, :, None]
