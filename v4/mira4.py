@@ -292,7 +292,9 @@ def stage_studio(category, garment_img, desc, views="front,three-quarter,back", 
             finally: _m3.wf_refine = _keep
             fr = qc.check(dst) if v != "back" else dict(ok=True, id=None, reason="back view: face not required")
             gr = garment_check(garment_img, dst, ptype, f"{tag}_{v}_{k}")
-            br = body_check(body_ratios(dst, f"{tag}_{v}_{k}"), ref_body) if v == "front" else dict(ok=True, reason="front view only", dev=None)
+            # body gate only where the garment follows the body (swimwear / one-pieces); loose tops change the silhouette
+            br = (body_check(body_ratios(dst, f"{tag}_{v}_{k}"), ref_body) if (v == "front" and cat == "one-pieces")
+                  else dict(ok=True, reason="body gate: front view of fitted one-pieces only", dev=None))
             ok = bool(fr["ok"] and gr["ok"] and br["ok"])
             r = dict(ok=ok, face=fr, garment=gr, body=br); qc.log(dst, dict(ok=ok, id=fr.get("id"), reason="; ".join(x["reason"] for x in (fr, gr, br))), dict(tag=f"studio_{tag}_{v}", attempt=k + 1))
             print("  STUDIO %s %s try %d: face %s | garment %s | body %s" % (tag, v, k + 1, fr["reason"], gr["reason"], br["reason"]), flush=True)
