@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - v4 `label_auto`: pastes the real product (exact label) over the generated one, fingers kept on top.
 - v4 uses Qwen-Image-Edit 2511 + 4-step Lightning when installed; frees ComfyUI VRAM before FASHN.
 - `v4/build_catalog.py`: private pitch-catalog PDF (cover, one page per brand with spec-sample note, packages).
+- `docs/ROADMAP.md` (v1–v5, v3 = emotions, v4 = client products, acceptance tests) and `docs/BUSINESS_PLAN.md` (virtual model for brands).
 - `v3/mira3.py`: agency-digitals + life-shot dataset with emotion captions (50% full body), face-detail pass, reference-post carousels, continuous reels via last-frame chaining.
 - `v3/train_photo_v3.yaml`.
 - Client products on Mira (v4): `v4/mira4.py product dress|product <image> "<scene>" [reel]` (Qwen-Image-Edit 2509 try-on / product in hand, face-detail pass, 3 takes, optional continuous reel) and `label` to paste the exact client label.
