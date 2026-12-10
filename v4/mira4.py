@@ -321,6 +321,7 @@ def stage_studio(category, garment_img, desc, views="front,three-quarter,back", 
             score = (ok, (fr.get("id") or 0.5) - (gr.get("de") or 99) / 100)
             if best is None or score > best[0]: best = (score, dst, r)
             if ok: break
+        if best is None: print("  STUDIO %s %s: no take produced" % (tag, v)); continue
         final = f"{d}/{v}.png"; shutil.copy(best[1], final); files.append(final); report[v] = best[2]
     json.dump(report, open(f"{d}/qc_studio.json", "w"), indent=1, default=str)
     sheet(files + [garment_img], f"{W}/sheets/studio_{tag}.jpg", cols=len(files) + 1, w=280, labels=list(report) + ["client item"])
