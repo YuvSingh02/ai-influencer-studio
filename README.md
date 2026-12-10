@@ -21,8 +21,8 @@ Everything runs on a rented GPU (Vast.ai, ComfyUI template). All models are free
 |---|---|---|
 | v1 | ✅ done | first character LoRA |
 | v2 | ✅ done | phone-photo realism, photo + video LoRAs |
-| v3 | 🔨 code ready, training next session | emotions, 50 % full body, face-detail, reference posts, continuous reels (Mira's Instagram) |
-| v4 | 📝 planned | brand shoots: dress try-on, product in hand, product reels (paid work) |
+| v3 | ✅ trained (step 3400) | emotions, 50 % full body, face-detail, reference posts, continuous reels (Mira's Instagram) |
+| v4 | 🔨 working: try-on, product in hand, pitch catalog | brand shoots: dress try-on, product in hand, product reels (paid work) |
 
 ## Files
 ```
