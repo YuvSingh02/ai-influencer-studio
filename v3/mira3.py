@@ -205,7 +205,7 @@ def stage_reel(refs_json, reel_id, w=720, h=1280):
     face_detail(start, first, [(loras[0][0], 1.0)]); cur = f"{reel_id}_s0.png"; shutil.copy(start, f"{INP}/{cur}")
     n = 0
     for bi, beat in enumerate(spec["beats"]):
-        motion = (f"{beat}, static camera on a tripod, one continuous shot, natural expressive face, smooth realistic hand movement")
+        motion = (f"{beat}, filmed from her own front camera, the phone and any tripod are never visible in the frame, static framing, one continuous shot, natural expressive face, smooth realistic hand movement")
         frames = sorted(post(wf_clip(cur, motion, f"infl/reels_v3/{reel_id}_b{bi}/f", w, h)))
         for j, f in enumerate(frames[1:] if bi else frames):   # skip the duplicated join frame
             shutil.copy(f, f"{d}/{n:05d}.png"); n += 1
