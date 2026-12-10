@@ -167,10 +167,11 @@ def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", 
         mask_p = post(wf_cutout(f"cut_{tag}_{k}.png", f"infl/comp/{tag}_mask{k}"))[0]
         p = cv2.imread(src); mk = cv2.cvtColor(cv2.imread(mask_p), cv2.COLOR_BGR2GRAY)
         ys, xs = np.where(mk > 127); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+        Fk = FRAMING["knees"] if (framing == "full" and y1 >= mk.shape[0] - 4) else F   # feet cut off -> frame from the knees, never float
         p, mk = p[y0:y1 + 1, x0:x1 + 1], mk[y0:y1 + 1, x0:x1 + 1]
-        sc_h = int(H * F["h"]); sc_w = int(p.shape[1] * sc_h / p.shape[0])
+        sc_h = int(H * Fk["h"]); sc_w = int(p.shape[1] * sc_h / p.shape[0])
         p = cv2.resize(p, (sc_w, sc_h), interpolation=cv2.INTER_AREA); mk = cv2.resize(mk, (sc_w, sc_h))
-        top = int(H * F["bottom"]) - sc_h; left = int(Wd * x_pos - sc_w / 2)
+        top = int(H * Fk["bottom"]) - sc_h; left = int(Wd * x_pos - sc_w / 2)
         comp = sc.copy(); full_m = np.zeros((H, Wd), np.uint8)
         # paste inside the frame only
         ty0, tx0 = max(0, top), max(0, left); ty1, tx1 = min(H, top + sc_h), min(Wd, left + sc_w)
@@ -179,7 +180,7 @@ def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", 
         a = cv2.GaussianBlur(mm, (5, 5), 0).astype(np.float32)[..., None] / 255
         comp[ty0:ty1, tx0:tx1] = (pp * a + comp[ty0:ty1, tx0:tx1] * (1 - a)).astype(np.uint8); full_m[ty0:ty1, tx0:tx1] = mm
         # soft contact shadow under the feet (full-length only)
-        if framing == "full":
+        if Fk is FRAMING["full"]:
             sh = np.zeros((H, Wd), np.float32); cx = int(Wd * x_pos); fy = min(H - 1, top + sc_h - 2)
             cv2.ellipse(sh, (cx, fy), (int(sc_w * 0.45), max(4, int(sc_h * 0.02))), 0, 0, 360, 0.35, -1)
             sh = cv2.GaussianBlur(sh, (0, 0), sc_w * 0.06) * (1 - full_m / 255.0)
