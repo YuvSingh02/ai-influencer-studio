@@ -219,14 +219,28 @@ def _garment_mask(img_bgr, path, tag, mira=True):
     if ref is None and mira: ref = _mira_skin()
     return (pm & ~_skin(img_bgr, ref)).astype(np.uint8), full
 
-def garment_check(product_img, out_img, ptype="model", tag="g"):
+def _region(mask, full, category):
+    """Tops: only the upper body (shoulders to hips), bottoms: only the lower body, so jeans under a sweatshirt
+    (or a top above trousers) are not compared with the client's product."""
+    import numpy as np
+    ys = np.where(full.any(1))[0]
+    if category not in ("tops", "bottoms") or len(ys) == 0: return mask
+    top, h = ys.min(), ys.max() - ys.min(); m = mask.copy()
+    if category == "tops": m[top + int(0.55 * h):] = 0
+    else: m[: top + int(0.45 * h)] = 0
+    return m
+
+def garment_check(product_img, out_img, ptype="model", tag="g", category="one-pieces"):
     """Garment accuracy vs the client's product photo: colour palette Delta E (<= GARMENT_DE_MAX) and pattern
     (edge density) ratio inside PATTERN_RANGE, both measured on the clothing pixels only."""
     import cv2, numpy as np
     out, prod = cv2.imread(out_img), cv2.imread(product_img)
-    gm_o, _ = _garment_mask(out, out_img, "out_" + tag)
+    gm_o, full_o = _garment_mask(out, out_img, "out_" + tag); gm_o = _region(gm_o, full_o, category)
     if ptype == "flat-lay": pm = (cv2.cvtColor(prod, cv2.COLOR_BGR2GRAY) < 235).astype(np.uint8)
-    else: pm, _ = _garment_mask(prod, product_img, "prod_" + tag, mira=False)
+    else:
+        pm, full_p = _garment_mask(prod, product_img, "prod_" + tag, mira=False)
+        if full_p[-1].any() and category == "tops": pass          # cropped product photo (no feet): keep as is
+        else: pm = _region(pm, full_p, category)
     p_out, p_prod = _palette(out, gm_o), _palette(prod, pm)
     if p_out is None or p_prod is None: return dict(ok=False, de=None, pattern=None, reason="garment area not found")
     de = _palette_distance(p_out, p_prod)
@@ -278,10 +292,15 @@ def stage_studio(category, garment_img, desc, views="front,three-quarter,back", 
             import mira3 as _m3; _keep = _m3.wf_refine; _m3.wf_refine = fd_refine
             try: face_detail(base, base_p, face)
             finally: _m3.wf_refine = _keep
-            raw = f"{d}/{v}_raw{k}.png"; free_vram()
-            subprocess.run([FASHN_PY, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vton_run.py"),
-                            base, garment_img, cat, ptype, raw, str(11 + k)], check=True,
-                           env={**os.environ, "HF_HOME": "/workspace/hf_cache", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
+            raw = f"{d}/{v}_raw{k}.png"
+            for attempt in range(3):   # FASHN can hit out-of-memory while ComfyUI / training share the GPU: free and retry
+                free_vram()
+                rc = subprocess.run([FASHN_PY, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vton_run.py"),
+                                     base, garment_img, cat, ptype, raw, str(11 + k)],
+                                    env={**os.environ, "HF_HOME": "/workspace/hf_cache", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}).returncode
+                if rc == 0: break
+                import time; time.sleep(30)
+            if rc != 0: print("  FASHN failed 3x, skipping take", flush=True); continue
             im = Image.open(raw).convert("RGB"); s = 1536 / im.height
             name = f"studio_{tag}_{v}_{k}.png"; im.resize((int(im.width * s) // 16 * 16, 1536), Image.LANCZOS).save(f"{INP}/{name}")
             ref_p = base_p.replace(WEAR_BASE[category], desc)
@@ -291,7 +310,7 @@ def stage_studio(category, garment_img, desc, views="front,three-quarter,back", 
             try: face_detail(dst, ref_p, face)
             finally: _m3.wf_refine = _keep
             fr = qc.check(dst) if v != "back" else dict(ok=True, id=None, reason="back view: face not required")
-            gr = garment_check(garment_img, dst, ptype, f"{tag}_{v}_{k}")
+            gr = garment_check(garment_img, dst, ptype, f"{tag}_{v}_{k}", cat)
             # body gate only where the garment follows the body (swimwear / one-pieces); loose tops change the silhouette
             # body gate DISABLED (Dec 10): the silhouette metric gave 36-89 % errors on photos that look right; body is kept by
             # the identity recipe (v2 body) + visual check of the review sheet. body_ratios() kept for future work.
