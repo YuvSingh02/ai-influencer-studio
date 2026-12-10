@@ -24,6 +24,14 @@ Tool: `v3/face_audit.py`. Score = SFace cosine (OpenCV) between each image's fac
 ## Lesson
 Score every generated training photo against the **original** reference faces and reject anything below 0.40 before training. The v3 `select` step ranked by score but did not enforce a minimum.
 
+## Fix test 1: redraw the face with another LoRA (8 photos, mean score vs Mira)
+| Face pass | Mean |
+|---|---|
+| none (as delivered) | 0.26 |
+| v2 LoRA, denoise 0.35 | 0.29 |
+| v2 LoRA, denoise 0.50 | 0.31 |
+| v3 LoRA, denoise 0.50 | 0.30 |
+Not enough: still below 0.363 on most photos. A face pass cannot replace a correct identity in the LoRA.
+
 ## Fix plan (v3.1)
-1. Test: face pass with the v2 LoRA on v3 photos (`facefix_test.py`).
-2. If that is not enough: rebuild the v3 dataset keeping only photos ≥ 0.40 vs Mira, retrain from the v2 LoRA.
+Rebuild the dataset with identity locked: v2's 40 photos (all pass) + new emotion / full-body photos made with the v2 LoRA at full strength and a v2 face pass, **keeping only photos ≥ 0.40 vs Mira**, then retrain and re-run the audit before making content.
