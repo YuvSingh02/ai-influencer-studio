@@ -27,7 +27,7 @@ def fetch(cat, n=4):
     cred = json.load(open(cred_p)) if os.path.exists(cred_p) else {}
     for c, q in cats.items():
         d = f"{SC}/{c}"; os.makedirs(d, exist_ok=True); have = len(glob.glob(d + "/*.jpg"))
-        url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(dict(q=q, license="cc0,pdm", category="photograph", page_size=20, size="large"))
+        url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(dict(q=q, license="cc0,pdm", category="photograph", aspect_ratio="tall", page_size=20, size="large"))
         res = []
         for _ in range(3):   # Openverse sometimes answers 504: retry
             try:
@@ -131,6 +131,20 @@ def _match_colour(person, scene_region, mask, strength=0.6):
         p[..., c] = np.where(m, t, p[..., c])
     return cv2.cvtColor(np.clip(p, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
+RELIGHT = ("Relight the woman so she looks photographed in this exact place: light direction, colour and softness of the "
+           "scene on her skin, hair and clothes, natural soft shadows on her and a contact shadow on the ground, edges blended so "
+           "it is one real iPhone photo. Do not change her face, hair, body, clothes or pose. Do not change the background.")
+
+def describe_light(img):
+    """Plain words for the photo's light, used in Mira's prompt so she is lit like the scene."""
+    import cv2, numpy as np
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32); L, B = lab[..., 0].mean(), lab[..., 2].mean() - 128
+    h, w = img.shape[:2]; left, right = lab[:, : w // 3, 0].mean(), lab[:, 2 * w // 3:, 0].mean()
+    tone = "warm golden" if B > 12 else ("warm" if B > 5 else ("cool bluish" if B < -5 else "neutral"))
+    level = "bright" if L > 150 else ("dim evening" if L < 90 else "soft")
+    side = "from the left" if left - right > 12 else ("from the right" if right - left > 12 else "from the front")
+    return f"{level} {tone} light {side}"
+
 def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", tries=4, out=None):
     """Mira in a REAL photo. Background pixels are never regenerated. Returns (path, report)."""
     sys.argv = sys.argv[:1]
@@ -140,7 +154,7 @@ def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", 
     body = [tuple(x) for x in cfg.get("body", [["mira_v2.safetensors", 1.0], [m.REAL, 0.4]])]
     face = [tuple(x) for x in cfg.get("face", [["mira_v2.safetensors", 1.0]])]
     sc = cv2.imread(scene); H, Wd = sc.shape[:2]; s = 1600 / max(H, Wd); sc = cv2.resize(sc, (int(Wd * s), int(H * s))); H, Wd = sc.shape[:2]
-    light = "soft even daylight"   # neutral studio light; colour matching + harmonise adapt her to the scene
+    light = describe_light(sc)     # light like the real photo (warm/cool, bright/dim, from which side)
     shot = {"full": "full-length photo, her whole body visible from head to feet",
             "knees": "photo from the knees up", "half": "waist-up photo"}[framing]
     pr = f"{m.TRIGGER}, {m.AGE} {m.BODY}, {m.SIGN}, {shot}, {action}, {m.EMOTIONS.get(emo, emo)}, wearing {outfit}, standing in front of a plain light grey wall, {light}. {m.PHONE}"
@@ -170,13 +184,16 @@ def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", 
             cv2.ellipse(sh, (cx, fy), (int(sc_w * 0.45), max(4, int(sc_h * 0.02))), 0, 0, 360, 0.35, -1)
             sh = cv2.GaussianBlur(sh, (0, 0), sc_w * 0.06) * (1 - full_m / 255.0)
             comp = (comp * (1 - sh[..., None])).astype(np.uint8)
-        # harmonise: low-denoise pass on the whole composite, then keep it ONLY inside her (dilated) mask
+        # relight: the edit model makes her light, shadows and edges match the place; then every pixel outside her
+        # (plus a ring for her shadow) is put back from the real photo, so the background stays 100 % real and sharp
         cp = f"{m.W}/comp/{tag}_{k}.png"; os.makedirs(os.path.dirname(cp), exist_ok=True); cv2.imwrite(cp, comp)
-        hw, hh = (Wd // 16) * 16, (H // 16) * 16; cv2.imwrite(f"{m.INP}/hz_{tag}_{k}.png", cv2.resize(comp, (hw, hh)))
-        hz = cv2.resize(cv2.imread(post(m.wf_refine(f"hz_{tag}_{k}.png", pr.replace("standing in front of a plain light grey wall", "in this place"),
-                                                     f"infl/comp/{tag}_hz{k}", [body[0]], denoise=0.22, seed=77 + k))[0]), (Wd, H))
-        dm = cv2.GaussianBlur(cv2.dilate(full_m, np.ones((9, 9), np.uint8)), (15, 15), 0).astype(np.float32)[..., None] / 255
-        final = (hz * dm + comp * (1 - dm)).astype(np.uint8); cv2.imwrite(cp, final)
+        from mira4 import wf_edit
+        hw, hh = (Wd // 16) * 16, (H // 16) * 16; cv2.imwrite(f"{m.INP}/rl_{tag}_{k}.png", cv2.resize(comp, (hw, hh)))
+        rl = cv2.resize(cv2.imread(post(wf_edit(RELIGHT, [f"rl_{tag}_{k}.png"], f"infl/comp/{tag}_rl{k}", hw, hh, seed=88 + k))[0]), (Wd, H))
+        ring = cv2.dilate(full_m, np.ones((25, 25), np.uint8)); low = np.zeros_like(ring); low[min(H - 1, top + int(sc_h * 0.85)):, :] = 1
+        keep = np.maximum(full_m, ring * low)                       # her + the floor right under her (shadow)
+        dm = cv2.GaussianBlur(keep, (21, 21), 0).astype(np.float32)[..., None] / 255
+        final = (rl * dm + sc * (1 - dm)).astype(np.uint8); cv2.imwrite(cp, final)
         m.face_detail(cp, pr, face)
         return cp
 
