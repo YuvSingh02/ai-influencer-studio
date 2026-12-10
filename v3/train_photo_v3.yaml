@@ -1,0 +1,71 @@
+# Mira v3 photo LoRA (Z-Image Turbo): 12 agency digitals + 36 life shots (50% full body), emotion captions.
+# Upgrades vs v2: differential output preservation (keeps the base model's realism for "woman" outside the trigger),
+# EMA weights (steadier identity), 1024-1280 px buckets only (more face/skin detail).
+# Run:  cd ai-toolkit && python run.py /workspace/influencer/train.yaml
+# Works on a 48 GB GPU (uses ~22 GB). For 24 GB cards set quantize/quantize_te: true and low_vram: true.
+job: extension
+config:
+  name: "mira_v3"
+  process:
+    - type: "sd_trainer"
+      training_folder: "/workspace/influencer/train_v3"
+      device: cuda:0
+      trigger_word: "zmira"
+      network:
+        type: "lora"
+        linear: 32
+        linear_alpha: 32
+      save:
+        dtype: float16
+        save_every: 250
+        max_step_saves_to_keep: 16
+      datasets:
+        - folder_path: "/workspace/influencer/dataset_v3"
+          caption_ext: "txt"
+          caption_dropout_rate: 0.05
+          shuffle_tokens: false
+          cache_latents_to_disk: true
+          resolution: [1024, 1280]
+          flip_x: false
+      train:
+        batch_size: 1
+        steps: 3000
+        gradient_accumulation: 1
+        train_unet: true
+        train_text_encoder: false
+        gradient_checkpointing: true
+        noise_scheduler: "flowmatch"
+        timestep_type: "weighted"
+        optimizer: "adamw8bit"
+        lr: 1e-4
+        dtype: bf16
+        cache_text_embeddings: false   # true caused an out-of-memory crash while caching
+        diff_output_preservation: true
+        diff_output_preservation_multiplier: 1.0
+        diff_output_preservation_class: "woman"
+        ema_config:
+          use_ema: true
+          ema_decay: 0.99
+      model:
+        name_or_path: "Tongyi-MAI/Z-Image-Turbo"
+        arch: "zimage:turbo"
+        assistant_lora_path: "ostris/zimage_turbo_training_adapter/zimage_turbo_training_adapter_v2.safetensors"
+        quantize: false
+        quantize_te: false
+        low_vram: false
+      sample:
+        sampler: "flowmatch"
+        sample_every: 500
+        width: 832
+        height: 1216
+        prompts:
+          - "zmira, front-camera selfie, arm extended, laughing expression, wearing a yellow sundress, in a busy coffee shop, warm indoor lamp light, candid phone photo"
+          - "zmira, full-body photo taken by a friend, she walks toward the camera, serious expression, wearing a black satin slip dress, on a city sidewalk, phone flash at night, candid phone photo"
+        neg: ""
+        seed: 42
+        walk_seed: true
+        guidance_scale: 1
+        sample_steps: 9
+meta:
+  name: "mira"
+  version: "1.0"

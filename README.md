@@ -15,7 +15,17 @@ Everything runs on a rented GPU (Vast.ai, ComfyUI template). All models are free
 | Why v2, what changed, research notes | [`PLAN_v2.md`](PLAN_v2.md) | |
 | Roadmap (v3 emotions → v4 client products) | [`docs/ROADMAP.md`](docs/ROADMAP.md) | |
 | Business plan: Mira as a virtual model for brands | [`docs/BUSINESS_PLAN.md`](docs/BUSINESS_PLAN.md) | |
-| v3 research (realism, dataset mix, reels) | [`docs/RESEARCH_v3.md`](docs/RESEARCH_v3.md) | |
+| v3 research (realism, emotions, reference posts, continuous reels) | [`docs/RESEARCH_v3.md`](docs/RESEARCH_v3.md) | |
+| v4 plan: Mira as a virtual model for brands (paid shoots) | [`docs/PLAN_v4_brand_modelling.md`](docs/PLAN_v4_brand_modelling.md) | |
+| v4 research: try-on models and licenses | [`docs/RESEARCH_v4.md`](docs/RESEARCH_v4.md) | |
+
+## Roadmap
+| Version | Status | Purpose |
+|---|---|---|
+| v1 | ✅ done | first character LoRA |
+| v2 | ✅ done | phone-photo realism, photo + video LoRAs |
+| v3 | 🔨 code ready, training next session | emotions, 50 % full body, face-detail, reference posts, continuous reels (Mira's Instagram) |
+| v4 | 📝 planned | brand shoots: dress try-on, product in hand, product reels (paid work) |
 
 ## Files
 ```
