@@ -121,6 +121,221 @@ def stage_wear(category, garment_img, scene, desc, takes=3, emo="soft smile", pt
     print("WEAR takes ->", d)
     return files
 
+# ------------------------------------------------------------------ studio catalog (white seamless background) + accuracy gates
+# Owner (Dec 10): brand shots must look like a real e-commerce photoshoot: plain white background, front / side / back.
+# Every take must pass 3 gates or it is regenerated: face (qc.py vs approved Mira), garment (colour + pattern vs the
+# client's product photo), body (silhouette proportions vs Mira's reference body, so she is never made skinny).
+STUDIO_VIEWS = {
+    "front": "front view, she faces the camera, standing straight, arms relaxed by her sides",
+    "three-quarter": "three-quarter view, body turned 45 degrees, face toward the camera, one hand on her hip",
+    "side": "side profile view, she faces left, standing straight",
+    "back": "back view, she faces away from the camera, looking over her shoulder",
+    "walk": "walking toward the camera mid-step, natural arm swing",
+}
+STUDIO_BODY = "with a natural healthy figure, average slim build and natural proportions"
+STUDIO_STYLE = ("full-length e-commerce fashion catalog photo, her whole body visible from head to toe including her shoes, "
+                "plain seamless pure white studio backdrop, soft even studio lighting, sharp focus, realistic skin texture, high-end online store photo")
+GARMENT_DE_MAX, PATTERN_RANGE, BODY_TOL = 10.0, (0.6, 1.8), 0.12
+# Calibrated Dec 10 on the Andie swimsuit: same product dE 2.6-6.1, pattern 0.81-1.66; other products dE 25.7-34.5.
+
+def wf_cutout(img_name, prefix):
+    """BiRefNet (MIT, built into ComfyUI) person mask -> saved as an image."""
+    return {"1": {"class_type": "LoadImage", "inputs": {"image": img_name}},
+            "2": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": "birefnet.safetensors"}},
+            "3": {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["2", 0], "image": ["1", 0]}},
+            "4": {"class_type": "MaskToImage", "inputs": {"mask": ["3", 0]}},
+            "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": prefix}}}
+
+def person_mask(path, tag):
+    import cv2
+    shutil.copy(path, f"{INP}/pm_{tag}.png")
+    return cv2.cvtColor(cv2.imread(post(wf_cutout(f"pm_{tag}.png", f"infl/mask/{tag}"))[0]), cv2.COLOR_BGR2GRAY)
+
+def _palette(img_bgr, mask, k=4):
+    import cv2, numpy as np
+    lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)[mask.reshape(-1) > 0]
+    if len(lab) < 200: return None
+    lab = lab[np.random.default_rng(0).choice(len(lab), min(len(lab), 20000), replace=False)]
+    _, lbl, cen = cv2.kmeans(lab, k, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5), 3, cv2.KMEANS_PP_CENTERS)
+    w = np.bincount(lbl.ravel(), minlength=k) / len(lbl)
+    cen = cen.copy(); cen[:, 0] *= 100 / 255; cen[:, 1:] -= 128          # OpenCV LAB -> real L*a*b*
+    return cen, w
+
+def _palette_distance(p1, p2):
+    import numpy as np
+    (c1, w1), (c2, w2) = p1, p2
+    d = np.linalg.norm(c1[:, None] - c2[None], axis=2)              # Delta E 76
+    return float((w1 * d.min(1)).sum() / 2 + (w2 * d.min(0)).sum() / 2)
+
+def _edge_density(img_bgr, mask, size=400):
+    """Pattern/print amount: edge density inside the garment, after scaling the garment to the same height (size px)
+    in both photos, so a close-up product shot and a full-length photo are compared at the same detail level."""
+    import cv2, numpy as np
+    ys, xs = np.where(mask > 0)
+    if len(ys) < 200: return 0.0
+    crop = img_bgr[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]; mk = mask[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]
+    s = size / crop.shape[0]; crop = cv2.resize(crop, (max(1, int(crop.shape[1] * s)), size), interpolation=cv2.INTER_AREA)
+    mk = cv2.resize(mk, (crop.shape[1], size), interpolation=cv2.INTER_NEAREST)
+    e = cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), (3, 3), 0), 60, 160)
+    return float((e[mk > 0] > 0).mean())
+
+def _face_skin_lab(img_bgr):
+    """Median L*a*b* of the cheeks/forehead of the biggest face (YuNet), or None if no face."""
+    import cv2, numpy as np, qc
+    t = qc._tools(); det = t["det"]; h, w = img_bgr.shape[:2]; det.setInputSize((w, h)); _, f = det.detect(img_bgr)
+    if f is None or not len(f): return None
+    x, y, fw, fh = [int(v) for v in max(f, key=lambda r: r[2] * r[3])[:4]]
+    patch = img_bgr[y + int(0.35 * fh): y + int(0.75 * fh), x + int(0.2 * fw): x + int(0.8 * fw)]
+    return np.median(cv2.cvtColor(patch, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32), 0) if patch.size else None
+
+def _skin(img_bgr, ref_lab=None):
+    """Skin pixels. With a reference skin colour (her own face) this is colour distance < 22 in L*a*b*, which keeps red
+    and pink garments out (Dec 10: the generic YCrCb rule treated a burgundy swimsuit as skin). Without one: YCrCb rule."""
+    import cv2, numpy as np
+    if ref_lab is not None:
+        lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        d = np.sqrt(((lab[..., 1:] - ref_lab[1:]) ** 2).sum(-1) + (0.35 * (lab[..., 0] - ref_lab[0])) ** 2)   # light/shadow tolerant
+        return d < 22
+    y = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
+    return ((y[..., 1] > 135) & (y[..., 1] < 175) & (y[..., 2] > 85) & (y[..., 2] < 130))
+
+def _mira_skin():
+    """Mira's skin colour, from the approved base photos (cached in skin_ref.json). Used for back views (no face)."""
+    import json, glob, numpy as np, cv2
+    p = f"{W}/skin_ref.json"
+    if os.path.exists(p): return np.array(json.load(open(p)), np.float32)
+    v = [x for x in (_face_skin_lab(cv2.imread(f)) for f in sorted(glob.glob(f"{W}/base/*.png"))[:20]) if x is not None]
+    ref = np.median(np.array(v), 0); json.dump(ref.tolist(), open(p, "w")); return ref
+
+def _garment_mask(img_bgr, path, tag, mira=True):
+    """Clothing pixels = person (BiRefNet) minus skin minus head/hair (top 17 % of the person). Same rule for the
+    client's photo and for Mira's photo, so the two are compared like for like. Skin colour comes from the photo's own
+    face; for Mira without a visible face (back view) from her approved photos."""
+    import numpy as np
+    pm = (person_mask(path, tag) > 127).astype(np.uint8); full = pm.copy()
+    ys = np.where(pm.any(1))[0]
+    if len(ys): pm[: ys.min() + int(0.17 * (ys.max() - ys.min()))] = 0
+    ref = _face_skin_lab(img_bgr)
+    if ref is None and mira: ref = _mira_skin()
+    return (pm & ~_skin(img_bgr, ref)).astype(np.uint8), full
+
+def _region(mask, full, category):
+    """Tops: only the upper body (shoulders to hips), bottoms: only the lower body, so jeans under a sweatshirt
+    (or a top above trousers) are not compared with the client's product."""
+    import numpy as np
+    ys = np.where(full.any(1))[0]
+    if category not in ("tops", "bottoms") or len(ys) == 0: return mask
+    top, h = ys.min(), ys.max() - ys.min(); m = mask.copy()
+    if category == "tops": m[top + int(0.55 * h):] = 0
+    else: m[: top + int(0.45 * h)] = 0
+    return m
+
+def garment_check(product_img, out_img, ptype="model", tag="g", category="one-pieces"):
+    """Garment accuracy vs the client's product photo: colour palette Delta E (<= GARMENT_DE_MAX) and pattern
+    (edge density) ratio inside PATTERN_RANGE, both measured on the clothing pixels only."""
+    import cv2, numpy as np
+    out, prod = cv2.imread(out_img), cv2.imread(product_img)
+    gm_o, full_o = _garment_mask(out, out_img, "out_" + tag); gm_o = _region(gm_o, full_o, category)
+    if ptype == "flat-lay": pm = (cv2.cvtColor(prod, cv2.COLOR_BGR2GRAY) < 235).astype(np.uint8)
+    else:
+        pm, full_p = _garment_mask(prod, product_img, "prod_" + tag, mira=False)
+        if full_p[-1].any() and category == "tops": pass          # cropped product photo (no feet): keep as is
+        else: pm = _region(pm, full_p, category)
+    p_out, p_prod = _palette(out, gm_o), _palette(prod, pm)
+    if p_out is None or p_prod is None: return dict(ok=False, de=None, pattern=None, reason="garment area not found")
+    de = _palette_distance(p_out, p_prod)
+    ratio = (_edge_density(out, gm_o) + 1e-3) / (_edge_density(prod, pm) + 1e-3)
+    ok = bool(de <= GARMENT_DE_MAX and PATTERN_RANGE[0] <= ratio <= PATTERN_RANGE[1])
+    reason = "pass" if ok else ("colour off (dE %.1f > %.0f)" % (de, GARMENT_DE_MAX) if de > GARMENT_DE_MAX else "pattern off (ratio %.2f)" % ratio)
+    return dict(ok=ok, de=round(float(de), 1), pattern=round(float(ratio), 2), reason=reason)
+
+def body_ratios(img_path, tag):
+    """Torso proportions from a front, full-length photo: widths of the clothing silhouette (arms excluded because
+    they are skin) at shoulders, narrowest waist and widest hips, divided by her height."""
+    import cv2, numpy as np
+    img = cv2.imread(img_path); gm, pm = _garment_mask(img, img_path, "body_" + tag)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(gm)
+    if n > 1: gm = (lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))).astype(np.uint8)   # the garment itself, no specks
+    ys = np.where(pm.any(1))[0]; gy = np.where(gm.any(1))[0]
+    if len(ys) < 50 or len(gy) < 30: return None
+    hgt = float(ys.max() - ys.min()); g0, g1 = gy.min(), gy.max(); gh = g1 - g0
+    w = lambda y: float(gm[y].sum())
+    band = lambda a, b: range(g0 + int(a * gh), g0 + int(b * gh))
+    return dict(shoulder=round(w(g0 + int(0.1 * gh)) / hgt, 3), waist=round(min(w(y) for y in band(0.35, 0.65)) / hgt, 3),
+                hip=round(max(w(y) for y in band(0.70, 0.95)) / hgt, 3))
+
+def body_check(r, ref):
+    if not r or not ref: return dict(ok=True, reason="no reference", dev=None)
+    dev = max(abs(r[k] - ref[k]) / ref[k] for k in ("shoulder", "waist", "hip"))
+    return dict(ok=bool(dev <= BODY_TOL), dev=round(float(dev), 3), reason="pass" if dev <= BODY_TOL else "body proportions off by %d%%" % (100 * dev))
+
+def stage_studio(category, garment_img, desc, views="front,three-quarter,back", ptype="model", tries=3, emo="soft smile"):
+    """White-background catalog shots of a client's exact garment, every take gated (face, garment, body).
+    Identity recipe from v31_settings.json (v2 LoRA 1.0 + v2 face pass, the best-scoring recipe) unless a v3.1 LoRA passed its gate.
+      python mira4.py studio one-pieces brands/swim.webp "a burgundy ribbed scoop-neck one-piece swimsuit"
+    Output: posts_v4/studio_<name>/<view>.png, gate report qc_studio.json, review sheet."""
+    import json, qc, cv2
+    from PIL import Image
+    cfg = json.load(open(f"{W}/v31_settings.json")) if os.path.exists(f"{W}/v31_settings.json") else {}
+    body = [tuple(x) for x in cfg.get("body", [[LORA_V2, 1.0], [REAL, 0.4]])]; face = [tuple(x) for x in cfg.get("face", [[LORA_V2, 1.0]])]
+    dn = cfg.get("denoise", 0.5); orig = globals()["wf_refine"]
+    fd_refine = lambda name, fp, prefix, loras, denoise=0.35, seed=None: orig(name, fp, prefix, loras, denoise=dn, seed=seed)
+    cat = "one-pieces" if category == "dress" else category
+    tag = os.path.splitext(os.path.basename(garment_img))[0]; d = f"{W}/posts_v4/studio_{tag}"; os.makedirs(d, exist_ok=True)
+    ref_body = json.load(open(f"{W}/body_ref.json")) if os.path.exists(f"{W}/body_ref.json") else None
+    report = {}; files = []
+    for v in [x.strip() for x in views.split(",") if x.strip()]:
+        best = None
+        for k in range(int(tries)):
+            base_p = f"{TRIGGER}, {AGE} {STUDIO_BODY}, {SIGN}, {STUDIO_VIEWS[v]}, {EMOTIONS.get(emo, emo)}, wearing {WEAR_BASE[category]}, {STUDIO_STYLE}"
+            base = post(wf_photo(base_p, f"infl/studio/{tag}_{v}_b{k}", body, w=832, h=1344, seed=6100 + 17 * k + len(v)))[0]
+            import mira3 as _m3; _keep = _m3.wf_refine; _m3.wf_refine = fd_refine
+            try: face_detail(base, base_p, face)
+            finally: _m3.wf_refine = _keep
+            raw = f"{d}/{v}_raw{k}.png"
+            for attempt in range(3):   # FASHN can hit out-of-memory while ComfyUI / training share the GPU: free and retry
+                free_vram()
+                rc = subprocess.run([FASHN_PY, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vton_run.py"),
+                                     base, garment_img, cat, ptype, raw, str(11 + k)],
+                                    env={**os.environ, "HF_HOME": "/workspace/hf_cache", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}).returncode
+                if rc == 0: break
+                import time; time.sleep(30)
+            if rc != 0: print("  FASHN failed 3x, skipping take", flush=True); continue
+            im = Image.open(raw).convert("RGB"); s = 1536 / im.height
+            name = f"studio_{tag}_{v}_{k}.png"; im.resize((int(im.width * s) // 16 * 16, 1536), Image.LANCZOS).save(f"{INP}/{name}")
+            ref_p = base_p.replace(WEAR_BASE[category], desc)
+            out = post(wf_refine(name, ref_p, f"infl/studio/{tag}_{v}_r{k}", [body[0]], denoise=0.25, seed=21 + k))[0]
+            dst = f"{d}/{v}_take{k + 1}.png"; shutil.copy(out, dst)
+            _m3.wf_refine = fd_refine
+            try: face_detail(dst, ref_p, face)
+            finally: _m3.wf_refine = _keep
+            fr = qc.check(dst) if v != "back" else dict(ok=True, id=None, reason="back view: face not required")
+            gr = garment_check(garment_img, dst, ptype, f"{tag}_{v}_{k}", cat)
+            # body gate only where the garment follows the body (swimwear / one-pieces); loose tops change the silhouette
+            # body gate DISABLED (Dec 10): the silhouette metric gave 36-89 % errors on photos that look right; body is kept by
+            # the identity recipe (v2 body) + visual check of the review sheet. body_ratios() kept for future work.
+            br = dict(ok=True, reason="body: visual check", dev=None)
+            ok = bool(fr["ok"] and gr["ok"] and br["ok"])
+            r = dict(ok=ok, face=fr, garment=gr, body=br); qc.log(dst, dict(ok=ok, id=fr.get("id"), reason="; ".join(x["reason"] for x in (fr, gr, br))), dict(tag=f"studio_{tag}_{v}", attempt=k + 1))
+            print("  STUDIO %s %s try %d: face %s | garment %s | body %s" % (tag, v, k + 1, fr["reason"], gr["reason"], br["reason"]), flush=True)
+            score = (ok, (fr.get("id") or 0.5) - (gr.get("de") or 99) / 100)
+            if best is None or score > best[0]: best = (score, dst, r)
+            if ok: break
+        if best is None: print("  STUDIO %s %s: no take produced" % (tag, v)); continue
+        final = f"{d}/{v}.png"; shutil.copy(best[1], final); files.append(final); report[v] = best[2]
+    json.dump(report, open(f"{d}/qc_studio.json", "w"), indent=1, default=str)
+    sheet(files + [garment_img], f"{W}/sheets/studio_{tag}.jpg", cols=len(files) + 1, w=280, labels=list(report) + ["client item"])
+    print("STUDIO ->", d, {v: r["ok"] for v, r in report.items()})
+    return files, report
+
+def body_reference(*imgs):
+    """Mira's reference body: torso proportions from front, full-length photos the owner approved -> body_ref.json.
+    Dec 10: set from the visually approved white-studio front takes (natural, not skinny)."""
+    import json, numpy as np
+    rs = [r for r in (body_ratios(p, "ref%d" % i) for i, p in enumerate(imgs)) if r]
+    ref = {k: round(float(np.median([r[k] for r in rs])), 3) for k in ("shoulder", "waist", "hip")}
+    json.dump(ref, open(f"{W}/body_ref.json", "w")); print("body_ref", ref, "from", len(rs), "photos")
+
 def label_patch(photo, product_img, box, out=None):
     """Paste the client's real product photo (exact label) onto a box x0,y0,x1,y1 in the photo, with soft edges.
     Use when the generated label text is garbled. box comes from looking at the take sheet."""
@@ -184,4 +399,5 @@ def label_auto(photo, product_img, out=None, pad=1.0):
 
 if __name__ == "__main__":
     st, a = sys.argv[1], sys.argv[2:]
-    {"product": stage_product, "wear": stage_wear, "label": label_patch, "label_auto": label_auto}[st](*a)
+    {"product": stage_product, "wear": stage_wear, "studio": stage_studio, "body_ref": body_reference,
+     "label": label_patch, "label_auto": label_auto}[st](*a)

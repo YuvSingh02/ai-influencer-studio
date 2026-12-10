@@ -1,0 +1,7 @@
+{
+ "body": [["mira_v2.safetensors", 1.0], ["REALSTAGRAM_ZIMG.safetensors", 0.4]],
+ "face": [["mira_v2.safetensors", 1.0]],
+ "denoise": 0.5,
+ "tries": 5,
+ "why": "qc_exp Dec 10: recipe B scored mean 0.472 vs approved v2 set (A 0.432, C 0.420, D 0.425)"
+}

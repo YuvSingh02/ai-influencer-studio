@@ -62,3 +62,22 @@ Results, Dec 10 2026: [`../docs/AUDIT_face_identity.md`](../docs/AUDIT_face_iden
 ```bash
 /venv/main/bin/python face_audit.py      # writes face_audit.json / .csv and sheets/face_audit_worst.jpg
 ```
+
+## v3.1 (in training, Dec 10 2026): identity locked by the quality gate
+- **Gate** (`qc.py`): every photo is compared with the 40 approved v2 photos (`base/`). Calibration: each approved photo vs the others scores ≥ 0.467. Training photos must score **≥ 0.47**, posts/brand photos **≥ 0.45**; failures are regenerated (up to 5 tries) or dropped. Every decision goes to `qc_log.jsonl`.
+- **Recipe test** (`qc_exp.py`, 8 prompts, score vs approved set): v2 LoRA 1.0 + v2 face pass (denoise 0.5) = 0.472 (best); v2 0.9 = 0.432; old v3 recipe = 0.425; v3 0.65 = 0.420. Delivered v3 carousels = 0.36.
+- **Dataset** (`build_v31.py`): 40 approved v2 photos + 27 new gated photos (48 made, 39 passed the gate, 12 rejected by eye for exaggerated bust / low necklines) = 67.
+- **Training**: `train_photo_v31.yaml` (as v3, differential output preservation lowered to 0.5 so identity wins).
+- **Checkpoint gate** (`ckpt_gate.py <step>`): 8 fixed prompts per checkpoint; a checkpoint is used only if it beats the current setup.
+```bash
+/venv/main/bin/python build_v31.py make 48 && /venv/main/bin/python build_v31.py reject "n01,n04" && /venv/main/bin/python build_v31.py assemble
+cd /workspace/ai-toolkit && . /workspace/aitk_venv/bin/activate && python run.py /workspace/influencer/train_photo_v31.yaml
+/venv/main/bin/python ckpt_gate.py 1500     # score a checkpoint
+```
+
+## Decisions (Dec 10, 2026)
+- **Goals right now:** photo quality, phone-camera realism, face + body consistency, expression quality. Video paused until photos are right.
+- **Backgrounds stay AI-generated.** Real-location compositing (`scenes.py`) is shelved: backgrounds were sharp and real, faces passed the gate (0.45-0.49), but she looked pasted in. Kept for later research.
+- **v3.1 decision rule (no retraining loop):** at step 2000 the checkpoint gate decides. v3.1 is used only if its mean is >= 0.47 with >= 6/8 photos >= 0.47 (= the v2 recipe). Otherwise content uses the **v2 recipe + gate** (`v31_settings.json`, mean 0.472) and v3.1 is dropped. No further retraining before content starts.
+- Checkpoint scores: step 1000 = 0.425, 1500 = 0.415, **2000 = 0.457 (3/8 >= 0.47) -> below the rule, v3.1 not used.** Training stopped at 2050 to save GPU time.
+- **Decision: content uses the v2 recipe + gate** (`v31_settings.json`: v2 LoRA 1.0 + realism 0.4 + v2 face pass, denoise 0.5; every photo >= 0.45 vs the approved set or regenerated). v3.1 checkpoints 1500/2000 are kept on Hugging Face (`v3/v31/`) for later research: 2000 was still rising.
