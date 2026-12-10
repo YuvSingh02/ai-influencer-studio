@@ -56,12 +56,12 @@ LIFE_SHOTS = [  # (shot, crop) - 4 close : 12 half : 20 full proportions after s
     ("half-body mirror selfie, phone at chest height, her face fully visible", "half"),
     ("half-body photo from behind, she looks back over her shoulder", "half"),
     ("half-body flash photo at night", "half"),
-    ("full-body photo taken by a friend, she walks toward the camera", "full"),
-    ("full-body photo from a low angle, she stands tall", "full"),
-    ("full-body photo from slightly above, she sits on steps", "full"),
-    ("full-body mirror selfie, her face visible next to the phone", "full"),
-    ("full-body candid photo, she leans against a wall", "full"),
-    ("full-body photo mid-motion, hair and clothes moving", "full")]
+    ("full-length photo taken by a friend from 4 meters away, her whole body visible from head to feet, she walks toward the camera", "full"),
+    ("full-length photo from a slightly low angle 3 meters away, her whole body visible from head to shoes, she stands tall", "full"),
+    ("full-length photo from 3 meters away, she sits on stone steps with her knees together, her whole body visible", "full"),
+    ("full-length mirror selfie in a tall mirror, her whole body visible from head to feet, her face visible next to the phone", "full"),
+    ("full-length candid photo from 4 meters away, she leans against a wall, her whole body visible from head to feet", "full"),
+    ("full-length photo from 4 meters away mid-motion, hair and clothes moving, her whole body visible", "full")]
 OUTFITS = ["a white tank top and a red floral maxi skirt", "a black bikini and an open linen shirt", "a pastel floral satin slip dress",
            "an oversized burgundy sweatshirt and jeans", "a beige trench coat over a white tee", "a black ribbed bodysuit and wide-leg jeans",
            "a yellow sundress", "a grey gym set with leggings", "a denim jacket and a white mini skirt", "a cream knit cardigan over a camisole",
@@ -73,8 +73,10 @@ PLACES = ["in a sunny Mediterranean old-town alley", "on a pebble beach with tur
 LIGHTS = ["harsh midday sun with hard shadows", "soft overcast daylight", "golden hour sun", "phone flash at night",
           "warm indoor lamp light", "mixed window and lamp light", "blue hour with direct phone flash"]
 
+LIFE_BODY = "with natural proportions and a slim waist"     # life shots: stronger body words + realism LoRA exaggerated the bust in tests
 def p_life(shot, emo, outfit, place, light):
-    return f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {shot}, {EMOTIONS[emo]}, wearing {outfit}, {place}, {light}. {PHONE}"
+    modest = "" if "bikini" in outfit else " with a modest neckline"
+    return f"{TRIGGER}, {AGE} {LIFE_BODY}, {SIGN}, {shot}, {EMOTIONS[emo]}, wearing {outfit}{modest}, {place}, {light}. {PHONE}"
 
 def stage_candidates(n_life=160, digital_takes=5, seed=33):
     rnd = random.Random(seed); mp = f"{W}/cand_v3/meta.json"; meta = json.load(open(mp)) if os.path.exists(mp) else {}
@@ -95,8 +97,9 @@ def stage_candidates(n_life=160, digital_takes=5, seed=33):
             pr = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {m['shot']}, {EMOTIONS[m['emo']]}, wearing {m['outfit']}. {DIGITAL}"
             loras = [(LORA_V2, 0.95)]
         else:
-            pr = p_life(m["shot"], m["emo"], m["outfit"], m["place"], m["light"]); loras = [(LORA_V2, 0.9), (REAL, 0.5)]
-        out = post(wf_photo(pr, f"infl/cand_v3/{k}", loras, seed=rnd.randint(1, 10**9)))
+            pr = p_life(m["shot"], m["emo"], m["outfit"], m["place"], m["light"]); loras = [(LORA_V2, 0.9), (REAL, 0.4)]
+        wh = (896, 1344) if m["crop"] == "full" else (1024, 1280)   # taller frame for full-length shots
+        out = post(wf_photo(pr, f"infl/cand_v3/{k}", loras, w=wh[0], h=wh[1], seed=rnd.randint(1, 10**9)))
         shutil.copy(out[0], dst); meta[k] = m; json.dump(meta, open(mp, "w"), indent=1); print("cand", k, m["crop"], m["emo"], flush=True)
 
 def stage_score():
