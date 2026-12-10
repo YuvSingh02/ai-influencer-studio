@@ -39,13 +39,13 @@ config:
         optimizer: "adamw8bit"
         lr: 1e-4
         dtype: bf16
-        cache_text_embeddings: false
+        cache_text_embeddings: false   # true caused an out-of-memory crash while caching
         diff_output_preservation: true
         diff_output_preservation_multiplier: 1.0
         diff_output_preservation_class: "woman"
         ema_config:
           use_ema: true
-          ema_decay: 0.99   # true caused an out-of-memory crash while caching
+          ema_decay: 0.99
       model:
         name_or_path: "Tongyi-MAI/Z-Image-Turbo"
         arch: "zimage:turbo"
