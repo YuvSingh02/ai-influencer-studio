@@ -82,8 +82,15 @@ WEAR_BASE = {   # what Mira wears in the base shot: same garment type, plain, so
     "dress": "a plain fitted black knee-length slip dress",
 }
 FASHN_PY = "/workspace/fashn_venv/bin/python"
+WEAR_SHOTS = [   # one per take, so a shoot has variety like a real catalog / Instagram set (FASHN needs the garment area visible)
+    "full-length photo taken by a friend from 4 meters away, her whole body visible from head to feet",
+    "full-length photo taken by a friend, she walks toward the camera mid-step, her whole body visible from head to feet",
+    "photo from the knees up taken by a friend, she stands relaxed with one hand in her hair, body turned slightly to the side",
+    "full-length photo taken by a friend, she leans against a wall with her weight on one leg, her whole body visible",
+    "photo from the knees up taken by a friend, she looks to the side and laughs, hands relaxed",
+]
 
-def stage_wear(category, garment_img, scene, desc, takes=3, emo="soft smile", ptype="model", shot="full-length photo taken by a friend from 4 meters away, her whole body visible from head to feet"):
+def stage_wear(category, garment_img, scene, desc, takes=3, emo="soft smile", ptype="model", shot="vary", first=0):
     """Put a client's exact garment on Mira.
     category: tops | bottoms | one-pieces | dress (dress = one-pieces with a dress base shot)
     garment_img: client product photo (on-model or flat-lay; set ptype).  scene: 'on a beach boardwalk, bright afternoon sun'
@@ -93,11 +100,12 @@ def stage_wear(category, garment_img, scene, desc, takes=3, emo="soft smile", pt
     cat = "one-pieces" if category == "dress" else category
     tag = os.path.splitext(os.path.basename(garment_img))[0]; d = f"{W}/posts_v4/wear_{tag}"; os.makedirs(d, exist_ok=True)
     lora = LORA_V3 if os.path.exists(f"{CU}/models/loras/{LORA_V3}") else LORA_V2
-    base_p = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {shot}, {EMOTIONS.get(emo, emo)}, wearing {WEAR_BASE[category]}, {scene}. {PHONE}"
     ref_p = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {EMOTIONS.get(emo, emo)}, wearing {desc}, {scene}. {PHONE}"
     from PIL import Image
     files = []
-    for t in range(int(takes)):
+    for t in range(int(first), int(first) + int(takes)):
+        sh = WEAR_SHOTS[t % len(WEAR_SHOTS)] if shot == "vary" else shot
+        base_p = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {sh}, {EMOTIONS.get(emo, emo)}, wearing {WEAR_BASE[category]}, {scene}. {PHONE}"
         base = post(wf_photo(base_p, f"infl/wear/{tag}_base{t}", [(lora, 0.55), (REAL, 0.35)], w=896, h=1344, seed=4200 + t))[0]
         face_detail(base, base_p, [(lora, 1.0)])
         raw = f"{d}/raw{t+1}.png"; free_vram()
@@ -122,6 +130,50 @@ def label_patch(photo, product_img, box, out=None):
     a = item.split()[3].filter(ImageFilter.GaussianBlur(2)); im.paste(item.convert("RGB"), (x0, y0), a)
     im.save(out or photo); print("label patched", out or photo)
 
+def label_auto(photo, product_img, out=None, pad=1.0):
+    """Exact-label fix for a product held in hand (bottle, tube, jar), no manual box:
+    1) cut the real product out of its plain/white background, 2) find the generated product in the photo by the
+    product's own colour, 3) paste the real product over it at the same height, 4) put her fingers back on top
+    (skin mask), 5) match brightness and add a soft edge. Use on product takes whose label text is garbled."""
+    import cv2, numpy as np
+    img = cv2.imread(photo); prod = cv2.imread(product_img, cv2.IMREAD_UNCHANGED)
+    if prod.shape[2] == 4: a = prod[:, :, 3]; prod = prod[:, :, :3]
+    else: a = (cv2.cvtColor(prod, cv2.COLOR_BGR2GRAY) < 235).astype(np.uint8) * 255   # not-white = product
+    a = cv2.morphologyEx(a, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    n, lab, st_, _ = cv2.connectedComponentsWithStats((a > 0).astype(np.uint8))
+    k = 1 + int(np.argmax(st_[1:, cv2.CC_STAT_AREA])); x, y, w, h = st_[k, :4]
+    prod, a = prod[y:y + h, x:x + w], ((lab[y:y + h, x:x + w] == k) * 255).astype(np.uint8)
+    # product colour -> where is the generated product in the photo
+    hsv_p = cv2.cvtColor(prod, cv2.COLOR_BGR2HSV)[a > 0]; hue = int(np.median(hsv_p[:, 0])); sat = int(np.median(hsv_p[:, 1]))
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    dh = np.minimum(abs(hsv[:, :, 0].astype(int) - hue), 180 - abs(hsv[:, :, 0].astype(int) - hue))
+    m = ((dh < 10) & (hsv[:, :, 1] > max(60, sat * 0.5)) & (hsv[:, :, 2] > 40)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    n, lab2, st2, _ = cv2.connectedComponentsWithStats(m)
+    if n < 2: print("label_auto: product not found"); return photo
+    k2 = 1 + int(np.argmax(st2[1:, cv2.CC_STAT_AREA])); bx, by, bw, bh = st2[k2, :4]
+    # the coloured body is usually below a cap/pump: scale so the coloured part of the real product matches bh
+    hp = cv2.cvtColor(prod, cv2.COLOR_BGR2HSV); dhp = np.minimum(abs(hp[:, :, 0].astype(int) - hue), 180 - abs(hp[:, :, 0].astype(int) - hue))
+    rows = np.where(((dhp < 10) & (hp[:, :, 1] > max(60, sat * 0.5)) & (a > 0)).any(1))[0]
+    body_h = (rows[-1] - rows[0] + 1) if len(rows) else h; s = bh / body_h * float(pad)
+    P = cv2.resize(prod, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA); A = cv2.resize(a, (P.shape[1], P.shape[0]))
+    top = int(by - (rows[0] if len(rows) else 0) * s); left = int(bx + bw / 2 - P.shape[1] / 2)
+    H, W_ = img.shape[:2]; x0, y0 = max(0, left), max(0, top); x1, y1 = min(W_, left + P.shape[1]), min(H, top + P.shape[0])
+    P, A = P[y0 - top:y1 - top, x0 - left:x1 - left], A[y0 - top:y1 - top, x0 - left:x1 - left]
+    roi = img[y0:y1, x0:x1]
+    # brightness match to the generated product (keeps the scene lighting)
+    gen = roi[m[y0:y1, x0:x1] > 0]
+    if len(gen) > 50:
+        g = np.clip(gen.mean() / max(1.0, P[A > 0].mean()), 0.6, 1.4); P = np.clip(P.astype(np.float32) * g, 0, 255).astype(np.uint8)
+    # fingers in front: skin pixels of the photo stay on top
+    ycc = cv2.cvtColor(roi, cv2.COLOR_BGR2YCrCb)
+    skin = ((ycc[:, :, 1] > 135) & (ycc[:, :, 1] < 180) & (ycc[:, :, 2] > 85) & (ycc[:, :, 2] < 135)).astype(np.uint8)
+    skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    alpha = (A.astype(np.float32) / 255) * (1 - skin.astype(np.float32))
+    alpha = cv2.GaussianBlur(alpha, (5, 5), 0)[:, :, None]
+    img[y0:y1, x0:x1] = (P * alpha + roi * (1 - alpha)).astype(np.uint8)
+    cv2.imwrite(out or photo, img); print("label_auto", out or photo, "box", (bx, by, bw, bh)); return out or photo
+
 if __name__ == "__main__":
     st, a = sys.argv[1], sys.argv[2:]
-    {"product": stage_product, "wear": stage_wear, "label": label_patch}[st](*a)
+    {"product": stage_product, "wear": stage_wear, "label": label_patch, "label_auto": label_auto}[st](*a)
