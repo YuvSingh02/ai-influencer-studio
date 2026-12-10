@@ -1,4 +1,6 @@
 # Mira v3 photo LoRA (Z-Image Turbo): 12 agency digitals + 36 life shots (50% full body), emotion captions.
+# Upgrades vs v2: differential output preservation (keeps the base model's realism for "woman" outside the trigger),
+# EMA weights (steadier identity), 1024-1280 px buckets only (more face/skin detail).
 # Run:  cd ai-toolkit && python run.py /workspace/influencer/train.yaml
 # Works on a 48 GB GPU (uses ~22 GB). For 24 GB cards set quantize/quantize_te: true and low_vram: true.
 job: extension
@@ -23,11 +25,11 @@ config:
           caption_dropout_rate: 0.05
           shuffle_tokens: false
           cache_latents_to_disk: true
-          resolution: [768, 1024, 1280]
+          resolution: [1024, 1280]
           flip_x: false
       train:
         batch_size: 1
-        steps: 3500
+        steps: 3000
         gradient_accumulation: 1
         train_unet: true
         train_text_encoder: false
@@ -37,7 +39,13 @@ config:
         optimizer: "adamw8bit"
         lr: 1e-4
         dtype: bf16
-        cache_text_embeddings: false   # true caused an out-of-memory crash while caching
+        cache_text_embeddings: false
+        diff_output_preservation: true
+        diff_output_preservation_multiplier: 1.0
+        diff_output_preservation_class: "woman"
+        ema_config:
+          use_ema: true
+          ema_decay: 0.99   # true caused an out-of-memory crash while caching
       model:
         name_or_path: "Tongyi-MAI/Z-Image-Turbo"
         arch: "zimage:turbo"
