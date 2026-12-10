@@ -5,6 +5,8 @@ Run on the GPU box in /workspace/influencer (next to inf.py, mira2.py, mira3.py)
   /venv/main/bin/python mira4.py product dress   client/dress.jpg "mirror selfie in her bedroom, warm lamp light"
   /venv/main/bin/python mira4.py product product client/spf.jpg   "front-camera selfie on a sunny beach" reel
   /venv/main/bin/python mira4.py label posts_v3/product_x/take1.png client/spf.jpg 410,620,560,900
+  # exact garment try-on (FASHN VTON v1.5 + refine + face detail), best for clothing/swimwear:
+  /venv/main/bin/python mira4.py wear one-pieces client/swim.jpg "on a beach boardwalk, bright afternoon sun" "a burgundy ribbed one-piece swimsuit"
 """
 import os, sys, shutil, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -54,6 +56,45 @@ def stage_product(kind, product_img, scene, mode="photo", emo="soft smile", moti
                         "-c:v", "libx264", "-preset", "medium", "-crf", "17", mp4], check=True)
         print("PRODUCT REEL", mp4)
 
+# ------------------------------------------------------------------ garment try-on with FASHN VTON v1.5 (exact garment, commercial-safe)
+WEAR_BASE = {   # what Mira wears in the base shot: same garment type, plain, so the try-on has the right shape to replace
+    "tops": "a plain fitted white tank top and blue jeans",
+    "bottoms": "a plain fitted white t-shirt and plain black trousers",
+    "one-pieces": "a plain fitted black one-piece swimsuit",
+    "dress": "a plain fitted black knee-length slip dress",
+}
+FASHN_PY = "/workspace/fashn_venv/bin/python"
+
+def stage_wear(category, garment_img, scene, desc, takes=3, emo="soft smile", ptype="model", shot="full-length photo taken by a friend from 4 meters away, her whole body visible from head to feet"):
+    """Put a client's exact garment on Mira.
+    category: tops | bottoms | one-pieces | dress (dress = one-pieces with a dress base shot)
+    garment_img: client product photo (on-model or flat-lay; set ptype).  scene: 'on a beach boardwalk, bright afternoon sun'
+    desc: short garment description for the refine pass, e.g. 'a burgundy ribbed one-piece swimsuit'.
+    Steps: base Mira photo -> FASHN try-on (576x864, exact garment) -> upscale + low-denoise refine with Mira LoRA -> face_detail.
+    Output: posts_v4/wear_<name>/takeN.png + a review sheet."""
+    cat = "one-pieces" if category == "dress" else category
+    tag = os.path.splitext(os.path.basename(garment_img))[0]; d = f"{W}/posts_v4/wear_{tag}"; os.makedirs(d, exist_ok=True)
+    lora = LORA_V3 if os.path.exists(f"{CU}/models/loras/{LORA_V3}") else LORA_V2
+    base_p = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {shot}, {EMOTIONS.get(emo, emo)}, wearing {WEAR_BASE[category]}, {scene}. {PHONE}"
+    ref_p = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {EMOTIONS.get(emo, emo)}, wearing {desc}, {scene}. {PHONE}"
+    from PIL import Image
+    files = []
+    for t in range(int(takes)):
+        base = post(wf_photo(base_p, f"infl/wear/{tag}_base{t}", [(lora, 0.55), (REAL, 0.35)], w=896, h=1344, seed=4200 + t))[0]
+        face_detail(base, base_p, [(lora, 1.0)])
+        raw = f"{d}/raw{t+1}.png"
+        subprocess.run([FASHN_PY, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vton_run.py"),
+                        base, garment_img, cat, ptype, raw, str(7 + t)], check=True,
+                       env={**os.environ, "HF_HOME": "/workspace/hf_cache", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
+        im = Image.open(raw).convert("RGB"); s = 1536 / im.height
+        name = f"wear_{tag}_{t}.png"; im.resize((int(im.width * s) // 16 * 16, 1536), Image.LANCZOS).save(f"{INP}/{name}")
+        ref = post(wf_refine(name, ref_p, f"infl/wear/{tag}_ref{t}", [(lora, 0.5), (REAL, 0.35)], denoise=0.3, seed=5 + t))[0]
+        out = f"{d}/take{t+1}.png"; shutil.copy(ref, out); face_detail(out, ref_p, [(lora, 1.0)]); files.append(out)
+    sheet(files + [garment_img], f"{W}/sheets/wear_{tag}.jpg", cols=len(files) + 1, w=300,
+          labels=[f"take{i+1}" for i in range(len(files))] + ["client item"])
+    print("WEAR takes ->", d)
+    return files
+
 def label_patch(photo, product_img, box, out=None):
     """Paste the client's real product photo (exact label) onto a box x0,y0,x1,y1 in the photo, with soft edges.
     Use when the generated label text is garbled. box comes from looking at the take sheet."""
@@ -65,4 +106,4 @@ def label_patch(photo, product_img, box, out=None):
 
 if __name__ == "__main__":
     st, a = sys.argv[1], sys.argv[2:]
-    {"product": stage_product, "label": label_patch}[st](*a)
+    {"product": stage_product, "wear": stage_wear, "label": label_patch}[st](*a)

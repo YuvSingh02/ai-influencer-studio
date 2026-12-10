@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mira2 import (post, sheet, CU, INP, W, TRIGGER, AGE, SIGN, REAL, LORA_V2, wf_photo, wf_clip, _face_tools, embed)
 
 LORA_V3 = os.environ.get("LORA_V3", "mira_v3.safetensors")
-BODY = "with a slim athletic build, a natural medium bust and a slim waist"   # generation body prompt (owner target: 34D, ~25% body fat)
+BODY = "with a natural slim figure and a small natural bust, an ordinary real girl"   # owner (Dec 10): natural real girl, no "surgery" look; tested on the v3 LoRA at 0.55 (old: "slim athletic build, natural medium bust, slim waist")
 for d in ["cand_v3", "dataset_v3", "posts_v3", "reels_v3"]:
     os.makedirs(f"{W}/{d}", exist_ok=True)
 
@@ -73,7 +73,7 @@ PLACES = ["in a sunny Mediterranean old-town alley", "on a pebble beach with tur
 LIGHTS = ["harsh midday sun with hard shadows", "soft overcast daylight", "golden hour sun", "phone flash at night",
           "warm indoor lamp light", "mixed window and lamp light", "blue hour with direct phone flash"]
 
-LIFE_BODY = "with a slim athletic build, a natural medium bust and a slim waist"   # tested Dec 10: v2 LoRA alone exaggerates the bust; this + LoRA 0.85 = owner target
+LIFE_BODY = BODY   # same natural body everywhere (old life-shot text kept in the BODY comment)
 def p_life(shot, emo, outfit, place, light):
     modest = "" if "bikini" in outfit else " with a modest neckline"
     return f"{TRIGGER}, {AGE} {LIFE_BODY}, {SIGN}, {shot}, {EMOTIONS[emo]}, wearing {outfit}{modest}, {place}, {light}. {PHONE}"
