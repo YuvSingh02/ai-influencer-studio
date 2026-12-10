@@ -11,7 +11,25 @@ Run on the GPU box in /workspace/influencer (next to inf.py, mira2.py, mira3.py)
 import os, sys, shutil, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mira3 import *          # v3 character, emotions, face_detail, PHONE, BODY ...
-from inf import wf_edit      # Qwen-Image-Edit 2509 (multi-image edit)
+from inf import wf_edit as _wf_edit_2509      # Qwen-Image-Edit 2509 (multi-image edit)
+
+def wf_edit(prompt, images, prefix, w=1024, h=1280, seed=None):
+    """Use Qwen-Image-Edit 2511 (better face consistency) + its 4-step Lightning LoRA when installed; else 2509."""
+    wf = _wf_edit_2509(prompt, images, prefix, w, h, seed)
+    if os.path.exists(f"{CU}/models/diffusion_models/qwen_image_edit_2511_bf16.safetensors"):
+        wf["1"]["inputs"]["unet_name"] = "qwen_image_edit_2511_bf16.safetensors"
+        wf["2"]["inputs"]["lora_name"] = "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+        wf["9"]["inputs"]["steps"] = 4
+    return wf
+
+def free_vram():
+    """Ask ComfyUI to unload its models so another GPU process (FASHN) has room."""
+    import urllib.request, json as _j
+    try:
+        urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:18188/free", data=_j.dumps({"unload_models": True, "free_memory": True}).encode(),
+                                                      headers={"Content-Type": "application/json"}), timeout=30)
+    except Exception as e:
+        print("free_vram:", e)
 
 # ------------------------------------------------------------------ client products on Mira (dress try-on / product in hand / product reel)
 EDIT_PROMPTS = {
@@ -82,7 +100,7 @@ def stage_wear(category, garment_img, scene, desc, takes=3, emo="soft smile", pt
     for t in range(int(takes)):
         base = post(wf_photo(base_p, f"infl/wear/{tag}_base{t}", [(lora, 0.55), (REAL, 0.35)], w=896, h=1344, seed=4200 + t))[0]
         face_detail(base, base_p, [(lora, 1.0)])
-        raw = f"{d}/raw{t+1}.png"
+        raw = f"{d}/raw{t+1}.png"; free_vram()
         subprocess.run([FASHN_PY, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vton_run.py"),
                         base, garment_img, cat, ptype, raw, str(7 + t)], check=True,
                        env={**os.environ, "HF_HOME": "/workspace/hf_cache", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
