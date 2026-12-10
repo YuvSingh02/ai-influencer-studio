@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mira2 import (post, sheet, CU, INP, W, TRIGGER, AGE, SIGN, REAL, LORA_V2, wf_photo, wf_clip, _face_tools, embed)
 
 LORA_V3 = os.environ.get("LORA_V3", "mira_v3.safetensors")
-BODY = "with a toned slim-waisted figure, fit and healthy"
+BODY = "with a slim athletic build, a natural medium bust and a slim waist"   # generation body prompt (owner target: 34D, ~25% body fat)
 for d in ["cand_v3", "dataset_v3", "posts_v3", "reels_v3"]:
     os.makedirs(f"{W}/{d}", exist_ok=True)
 
@@ -73,7 +73,7 @@ PLACES = ["in a sunny Mediterranean old-town alley", "on a pebble beach with tur
 LIGHTS = ["harsh midday sun with hard shadows", "soft overcast daylight", "golden hour sun", "phone flash at night",
           "warm indoor lamp light", "mixed window and lamp light", "blue hour with direct phone flash"]
 
-LIFE_BODY = "with natural proportions and a slim waist"     # life shots: stronger body words + realism LoRA exaggerated the bust in tests
+LIFE_BODY = "with a slim athletic build, a natural medium bust and a slim waist"   # tested Dec 10: v2 LoRA alone exaggerates the bust; this + LoRA 0.85 = owner target
 def p_life(shot, emo, outfit, place, light):
     modest = "" if "bikini" in outfit else " with a modest neckline"
     return f"{TRIGGER}, {AGE} {LIFE_BODY}, {SIGN}, {shot}, {EMOTIONS[emo]}, wearing {outfit}{modest}, {place}, {light}. {PHONE}"
@@ -97,7 +97,7 @@ def stage_candidates(n_life=160, digital_takes=5, seed=33):
             pr = f"{TRIGGER}, {AGE} {BODY}, {SIGN}, {m['shot']}, {EMOTIONS[m['emo']]}, wearing {m['outfit']}. {DIGITAL}"
             loras = [(LORA_V2, 0.95)]
         else:
-            pr = p_life(m["shot"], m["emo"], m["outfit"], m["place"], m["light"]); loras = [(LORA_V2, 0.9), (REAL, 0.4)]
+            pr = p_life(m["shot"], m["emo"], m["outfit"], m["place"], m["light"]); loras = [(LORA_V2, 0.85), (REAL, 0.4)]
         wh = (896, 1344) if m["crop"] == "full" else (1024, 1280)   # taller frame for full-length shots
         out = post(wf_photo(pr, f"infl/cand_v3/{k}", loras, w=wh[0], h=wh[1], seed=rnd.randint(1, 10**9)))
         shutil.copy(out[0], dst); meta[k] = m; json.dump(meta, open(mp, "w"), indent=1); print("cand", k, m["crop"], m["emo"], flush=True)
