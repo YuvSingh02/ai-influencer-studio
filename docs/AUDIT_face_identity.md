@@ -35,3 +35,15 @@ Not enough: still below 0.363 on most photos. A face pass cannot replace a corre
 
 ## Fix plan (v3.1)
 Rebuild the dataset with identity locked: v2's 40 photos (all pass) + new emotion / full-body photos made with the v2 LoRA at full strength and a v2 face pass, **keeping only photos ≥ 0.40 vs Mira**, then retrain and re-run the audit before making content.
+
+## Real-location test (shelved)
+| Version | Face gate | Background | Verdict |
+|---|---|---|---|
+| Edit model places her in the photo | 0/1 | repainted / invented | failed |
+| Cut out + paste + harmonise | 1/3 pass | 100 % real, sharp | looks pasted (studio light) |
+| + relight with edit model, restore background | 3/3 pass (0.49 / 0.45 / 0.47) | 100 % real, sharp | still looks composited; owner: shelve |
+
+## v3.1 checkpoint gate
+| Step | Mean vs approved | >= 0.45 | >= 0.47 |
+|---|---|---|---|
+| 1000 | 0.425 | 3/8 | 0/8 |

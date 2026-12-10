@@ -1,4 +1,7 @@
-"""Real locations: every Mira photo is placed into a REAL photo of the place (no AI-generated, blurred backgrounds).
+"""STATUS: SHELVED (Dec 10, 2026). Owner decision: keep backgrounds AI-generated for now; real-location composites
+looked pasted in (light/pose/scale). Code kept for later research. Test results: docs/AUDIT_face_identity.md.
+
+Real locations: every Mira photo is placed into a REAL photo of the place (no AI-generated, blurred backgrounds).
 
 1. fetch: download real location photos with a free licence (CC0 / public domain only, via the Openverse API,
    mostly Wikimedia Commons) into scenes/<category>/ with their source and licence in scenes/credits.json.
