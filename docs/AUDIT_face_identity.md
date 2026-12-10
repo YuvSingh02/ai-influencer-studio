@@ -47,3 +47,7 @@ Rebuild the dataset with identity locked: v2's 40 photos (all pass) + new emotio
 | Step | Mean vs approved | >= 0.45 | >= 0.47 |
 |---|---|---|---|
 | 1000 | 0.425 | 3/8 | 0/8 |
+| 1500 | 0.415 | 2/8 | 2/8 |
+| 2000 | 0.457 | 5/8 | 3/8 |
+
+Rule (mean >= 0.47 and 6/8 >= 0.47) not met at 2000 -> v3.1 not used; content uses the v2 recipe + gate (mean 0.472).

@@ -14,6 +14,14 @@ v4 = the v3 character LoRA + three product tools. It does everything v3 does (it
 All models are licensed for commercial use: FASHN VTON v1.5 (Apache-2.0), Qwen-Image-Edit 2511/2509 (Apache-2.0), Z-Image Turbo (Apache-2.0).
 Not used on purpose: IDM-VTON and CatVTON (non-commercial licenses). See [`../docs/RESEARCH_v4.md`](../docs/RESEARCH_v4.md).
 
+## White-studio catalog with accuracy gates (Dec 10, 2026) - use this for brand shoots
+`python mira4.py studio <tops|bottoms|one-pieces|dress> brands/item.jpg "<short description>" "front,three-quarter,back"`
+- Plain white seamless background, e-commerce lighting, front / three-quarter / side / back views.
+- Identity: v2 recipe (best face match) + face gate (>= 0.45 vs approved Mira).
+- **Garment gate:** colour palette Delta E <= 10 and pattern (edge density at the same garment scale) ratio 0.6-1.8, measured on clothing pixels only (person minus her own skin colour minus head; tops = upper body, bottoms = lower body). Calibrated on the Andie swimsuit: same product 2.6-6.1, other products 25.7-34.5.
+- Body: automatic silhouette check was unreliable and is off; body = identity recipe + visual check of `sheets/studio_<item>.jpg`.
+- Up to 3 takes per view; the gate report is `posts_v4/studio_<item>/qc_studio.json`.
+
 ## Copy-paste: setup (after v3 setup)
 ```bash
 bash /workspace/influencer/setup_v4.sh       # FASHN VTON v1.5 in its own venv + weights; Qwen-Image-Edit 2511 + 4-step Lightning

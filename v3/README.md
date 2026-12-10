@@ -79,4 +79,5 @@ cd /workspace/ai-toolkit && . /workspace/aitk_venv/bin/activate && python run.py
 - **Goals right now:** photo quality, phone-camera realism, face + body consistency, expression quality. Video paused until photos are right.
 - **Backgrounds stay AI-generated.** Real-location compositing (`scenes.py`) is shelved: backgrounds were sharp and real, faces passed the gate (0.45-0.49), but she looked pasted in. Kept for later research.
 - **v3.1 decision rule (no retraining loop):** at step 2000 the checkpoint gate decides. v3.1 is used only if its mean is >= 0.47 with >= 6/8 photos >= 0.47 (= the v2 recipe). Otherwise content uses the **v2 recipe + gate** (`v31_settings.json`, mean 0.472) and v3.1 is dropped. No further retraining before content starts.
-- Checkpoint scores so far: step 1000 = 0.425 (3/8 >= 0.45). Delivered v3 content = 0.36.
+- Checkpoint scores: step 1000 = 0.425, 1500 = 0.415, **2000 = 0.457 (3/8 >= 0.47) -> below the rule, v3.1 not used.** Training stopped at 2050 to save GPU time.
+- **Decision: content uses the v2 recipe + gate** (`v31_settings.json`: v2 LoRA 1.0 + realism 0.4 + v2 face pass, denoise 0.5; every photo >= 0.45 vs the approved set or regenerated). v3.1 checkpoints 1500/2000 are kept on Hugging Face (`v3/v31/`) for later research: 2000 was still rising.
