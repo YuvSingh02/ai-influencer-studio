@@ -27,8 +27,13 @@ def fetch(cat, n=4):
     cred = json.load(open(cred_p)) if os.path.exists(cred_p) else {}
     for c, q in cats.items():
         d = f"{SC}/{c}"; os.makedirs(d, exist_ok=True); have = len(glob.glob(d + "/*.jpg"))
-        url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(dict(q=q, license="cc0,pdm", page_size=20, size="large"))
-        res = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mira-studio/1.0"}), timeout=30))["results"]
+        url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(dict(q=q, license="cc0,pdm", category="photograph", page_size=20, size="large"))
+        res = []
+        for _ in range(3):   # Openverse sometimes answers 504: retry
+            try:
+                res = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "mira-studio/1.0"}), timeout=40))["results"]; break
+            except Exception as e:
+                print("openverse retry", c, e); import time; time.sleep(5)
         k = have
         for r in res:
             if k >= have + int(n): break
@@ -99,7 +104,88 @@ def place(scene, mira_img, action="standing naturally, looking at the camera wit
     if out: shutil.copy(best[0], out)
     return (out or best[0]), best[1]
 
+# ------------------------------------------------------------------ composite method (default): background pixels stay 100 % real
+# place() above asks the edit model to keep the photo, but it repaints it (tested Dec 10: invented a new street).
+# compose(): generate Mira (gated) -> cut her out (BiRefNet, MIT, built into ComfyUI) -> colour-match -> paste into the
+# untouched real photo -> harmonise only her + a thin edge with a low-denoise pass -> paste back inside her mask.
+def wf_cutout(img_name, prefix):
+    return {"1": {"class_type": "LoadImage", "inputs": {"image": img_name}},
+            "2": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": "birefnet.safetensors"}},
+            "3": {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["2", 0], "image": ["1", 0]}},
+            "4": {"class_type": "MaskToImage", "inputs": {"mask": ["3", 0]}},
+            "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": prefix}}}
+
+FRAMING = {   # person height as a share of the photo height, and where her feet / bottom edge sit
+    "full": dict(h=0.80, bottom=0.97),    # whole body, feet near the bottom like a friend's photo from 3-4 m
+    "knees": dict(h=1.25, bottom=1.30),   # knees-up: scaled so the bottom of the frame cuts at the knees
+    "half": dict(h=1.70, bottom=1.75),    # waist-up
+}
+
+def _match_colour(person, scene_region, mask, strength=0.6):
+    import cv2, numpy as np
+    p = cv2.cvtColor(person, cv2.COLOR_BGR2LAB).astype(np.float32); s = cv2.cvtColor(scene_region, cv2.COLOR_BGR2LAB).astype(np.float32)
+    m = mask > 127
+    for c in range(3):
+        pm, ps = p[..., c][m].mean(), p[..., c][m].std() + 1e-6; sm, ss = s[..., c].mean(), s[..., c].std() + 1e-6
+        t = (p[..., c] - pm) * (1 + strength * (ss / ps - 1)) + pm + strength * (sm - pm)
+        p[..., c] = np.where(m, t, p[..., c])
+    return cv2.cvtColor(np.clip(p, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+def compose(scene, action, outfit, framing="full", x_pos=0.5, emo="soft smile", tries=4, out=None):
+    """Mira in a REAL photo. Background pixels are never regenerated. Returns (path, report)."""
+    sys.argv = sys.argv[:1]
+    import cv2, numpy as np, mira3 as m, qc
+    from mira2 import post
+    cfg = json.load(open(W + "/v31_settings.json")) if os.path.exists(W + "/v31_settings.json") else {}
+    body = [tuple(x) for x in cfg.get("body", [["mira_v2.safetensors", 1.0], [m.REAL, 0.4]])]
+    face = [tuple(x) for x in cfg.get("face", [["mira_v2.safetensors", 1.0]])]
+    sc = cv2.imread(scene); H, Wd = sc.shape[:2]; s = 1600 / max(H, Wd); sc = cv2.resize(sc, (int(Wd * s), int(H * s))); H, Wd = sc.shape[:2]
+    light = "soft even daylight"   # neutral studio light; colour matching + harmonise adapt her to the scene
+    shot = {"full": "full-length photo, her whole body visible from head to feet",
+            "knees": "photo from the knees up", "half": "waist-up photo"}[framing]
+    pr = f"{m.TRIGGER}, {m.AGE} {m.BODY}, {m.SIGN}, {shot}, {action}, {m.EMOTIONS.get(emo, emo)}, wearing {outfit}, standing in front of a plain light grey wall, {light}. {m.PHONE}"
+    tag = os.path.splitext(os.path.basename(scene))[0] + "_" + os.path.basename(os.path.dirname(scene)); F = FRAMING[framing]
+
+    def attempt(k):
+        src = post(m.wf_photo(pr, f"infl/comp/{tag}_src{k}", body, w=896, h=1344, seed=5100 + k))[0]
+        m.face_detail(src, pr, face)
+        shutil.copy(src, f"{m.INP}/cut_{tag}_{k}.png")
+        mask_p = post(wf_cutout(f"cut_{tag}_{k}.png", f"infl/comp/{tag}_mask{k}"))[0]
+        p = cv2.imread(src); mk = cv2.cvtColor(cv2.imread(mask_p), cv2.COLOR_BGR2GRAY)
+        ys, xs = np.where(mk > 127); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+        p, mk = p[y0:y1 + 1, x0:x1 + 1], mk[y0:y1 + 1, x0:x1 + 1]
+        sc_h = int(H * F["h"]); sc_w = int(p.shape[1] * sc_h / p.shape[0])
+        p = cv2.resize(p, (sc_w, sc_h), interpolation=cv2.INTER_AREA); mk = cv2.resize(mk, (sc_w, sc_h))
+        top = int(H * F["bottom"]) - sc_h; left = int(Wd * x_pos - sc_w / 2)
+        comp = sc.copy(); full_m = np.zeros((H, Wd), np.uint8)
+        # paste inside the frame only
+        ty0, tx0 = max(0, top), max(0, left); ty1, tx1 = min(H, top + sc_h), min(Wd, left + sc_w)
+        pp, mm = p[ty0 - top:ty1 - top, tx0 - left:tx1 - left], mk[ty0 - top:ty1 - top, tx0 - left:tx1 - left]
+        pp = _match_colour(pp, comp[ty0:ty1, tx0:tx1], mm)
+        a = cv2.GaussianBlur(mm, (5, 5), 0).astype(np.float32)[..., None] / 255
+        comp[ty0:ty1, tx0:tx1] = (pp * a + comp[ty0:ty1, tx0:tx1] * (1 - a)).astype(np.uint8); full_m[ty0:ty1, tx0:tx1] = mm
+        # soft contact shadow under the feet (full-length only)
+        if framing == "full":
+            sh = np.zeros((H, Wd), np.float32); cx = int(Wd * x_pos); fy = min(H - 1, top + sc_h - 2)
+            cv2.ellipse(sh, (cx, fy), (int(sc_w * 0.45), max(4, int(sc_h * 0.02))), 0, 0, 360, 0.35, -1)
+            sh = cv2.GaussianBlur(sh, (0, 0), sc_w * 0.06) * (1 - full_m / 255.0)
+            comp = (comp * (1 - sh[..., None])).astype(np.uint8)
+        # harmonise: low-denoise pass on the whole composite, then keep it ONLY inside her (dilated) mask
+        cp = f"{m.W}/comp/{tag}_{k}.png"; os.makedirs(os.path.dirname(cp), exist_ok=True); cv2.imwrite(cp, comp)
+        hw, hh = (Wd // 16) * 16, (H // 16) * 16; cv2.imwrite(f"{m.INP}/hz_{tag}_{k}.png", cv2.resize(comp, (hw, hh)))
+        hz = cv2.resize(cv2.imread(post(m.wf_refine(f"hz_{tag}_{k}.png", pr.replace("standing in front of a plain light grey wall", "in this place"),
+                                                     f"infl/comp/{tag}_hz{k}", [body[0]], denoise=0.22, seed=77 + k))[0]), (Wd, H))
+        dm = cv2.GaussianBlur(cv2.dilate(full_m, np.ones((9, 9), np.uint8)), (15, 15), 0).astype(np.float32)[..., None] / 255
+        final = (hz * dm + comp * (1 - dm)).astype(np.uint8); cv2.imwrite(cp, final)
+        m.face_detail(cp, pr, face)
+        return cp
+
+    p, r = qc.gate(attempt, tries=tries, min_id=qc.ID_CONTENT, tag="comp_" + tag)
+    if out: shutil.copy(p, out)
+    return (out or p), r
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "fetch": fetch(a[1], int(a[2]) if len(a) > 2 else 4)
     elif a[0] == "place": print(place(a[1], a[2], *(a[3:4] or [])))
+    elif a[0] == "compose": print(compose(a[1], a[2], a[3], *(a[4:5] or [])))
