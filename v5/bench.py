@@ -24,17 +24,17 @@ V2, REAL, SDA = "mira_v2.safetensors", m.REAL, "zit_sda_v1.safetensors"
 SHOTS = [
     ("close-up candid photo taken by a friend", "laughing", "a cream knit sweater", "in a busy coffee shop", "warm indoor lamp light", "close"),
     ("front-camera selfie, arm extended", "shy", "a white t-shirt", "in her bedroom", "soft window light", "close"),
-    ("full-length photo taken by a friend, her whole body visible from head to feet", "playful", "a denim jacket and black jeans", "on a city sidewalk", "overcast daylight", "full"),
+    ("full-length photo taken by a friend, her whole body visible from head to feet", "playful", "a denim jacket over a white crew-neck t-shirt and black jeans", "on a city sidewalk", "overcast daylight", "full"),
     ("half-body photo taken by a friend", "surprised", "a striped long-sleeve top", "at a train station", "fluorescent light", "half"),
     ("full-length photo taken by a friend, she walks toward the camera, her whole body visible", "dreamy", "a floral midi tea dress", "in a park in autumn", "golden hour sun", "full"),
     ("close-up candid photo taken by a friend", "serious", "a black turtleneck", "in a bookstore", "warm indoor light", "close"),
     ("half-body mirror selfie, her face visible next to the phone", "soft smile", "a grey hoodie", "in her bedroom", "lamp light", "half"),
-    ("full-length photo taken by a friend, her whole body visible", "big smile", "a beige trench coat and jeans", "on a beach boardwalk", "bright afternoon sun", "full"),
+    ("full-length photo taken by a friend, her whole body visible", "big smile", "a buttoned beige trench coat over a cream sweater and jeans", "on a beach boardwalk", "bright afternoon sun", "full"),
     ("half-body photo, she sits at a cafe table", "talking", "a white button-up shirt", "on a cafe terrace", "soft overcast daylight", "half"),
-    ("close-up photo, she looks over her shoulder at the camera", "playful", "a black leather jacket", "on a street at night", "neon street lights", "close"),
+    ("close-up photo, she looks over her shoulder at the camera", "playful", "a black leather jacket over a grey crew-neck t-shirt", "on a street at night", "neon street lights", "close"),
     ("full-length photo, she sits on stone steps", "soft smile", "a yellow summer dress", "in an old town", "golden hour sun", "full"),
     ("half-body photo, hand in her hair", "laughing", "a pink cardigan", "in a flower market", "bright daylight", "half"),
-    ("full-length photo, she leans against a wall, her whole body visible", "serious", "a navy wool coat and scarf", "on a city street in winter", "cold overcast light", "full"),
+    ("full-length photo, she leans against a wall, her whole body visible", "serious", "a navy wool coat over a black turtleneck and a scarf", "on a city street in winter", "cold overcast light", "full"),
     ("close-up candid photo, chin resting on her hand", "dreamy", "a green ribbed top", "in a restaurant", "candle light", "close"),
     ("half-body photo, she walks past the camera", "big smile", "a red knit sweater", "in a supermarket aisle", "flat fluorescent light", "half"),
     ("full-length photo taken from a low angle, her whole body visible", "shy", "a white linen shirt and beige trousers", "on a rooftop terrace", "blue hour", "full"),
@@ -148,13 +148,26 @@ def pck(path, target_kp, target_sc, thr=0.2):
     return round(float(np.mean(ok)), 3) if ok else 0.0
 
 # ------------------------------------------------------------------ run one variant
+CLOTHED = ", fully clothed, the top fully covers her chest"   # Dec 11 baseline: open jackets with nothing under them
+
+def exposure(path, tag):
+    """Share of skin inside the torso (shoulders to hips) - flags missing tops / open jackets. Uses her own face skin colour."""
+    import cv2
+    from mira4 import _garment_mask
+    img = cv2.imread(path); gm, full = _garment_mask(img, path, "exp_" + tag)
+    ys = np.where(full.any(1))[0]
+    if len(ys) < 50: return None
+    t0, h = ys.min(), ys.max() - ys.min(); a, b = t0 + int(0.22 * h), t0 + int(0.45 * h)
+    body, cloth = full[a:b] > 0, gm[a:b] > 0
+    return round(float(1 - cloth[body].mean()), 3) if body.sum() > 500 else None
+
 def run(name):
     cfg = VARIANTS[name]; d = f"{B}/{name}"; os.makedirs(d, exist_ok=True)
     orig = m.wf_refine
     m.wf_refine = lambda n_, fp, prefix, loras, denoise=0.35, seed=None: orig(n_, fp, prefix, loras, denoise=0.5, seed=seed)
     rows, files, labels = [], [], []
     for i, (sh, emo, o, pl, li, fr) in enumerate(SHOTS):
-        w, h = SIZE[fr]; pr = m.p_life(sh, emo, o, pl, li)
+        w, h = SIZE[fr]; pr = m.p_life(sh, emo, o + CLOTHED, pl, li)
         wf = m.wf_photo(pr, f"infl/bench/{name}_{i:02d}", cfg["loras"], w=w, h=h, seed=9000 + i)
         tk = None
         if cfg.get("pose"):
@@ -162,14 +175,14 @@ def run(name):
         out = post(wf)[0]; dst = f"{d}/{i:02d}.png"; shutil.copy(out, dst)
         m.face_detail(dst, pr, [(V2, 1.0)])
         r = qc.check(dst); row = dict(i=i, emo=emo, framing=fr, id=r["id"], face_ok=r["ok"], reason=r["reason"])
-        row["sharp"] = bg_sharpness(dst, f"{name}_{i}")
+        row["sharp"] = bg_sharpness(dst, f"{name}_{i}"); row["torso_skin"] = exposure(dst, f"{name}_{i}")
         if tk is not None: row["pose_pck"] = pck(dst, tk, ts); row["pose_id"] = pid
         rows.append(row); files.append(dst); labels.append("%02d %s %.2f" % (i, emo[:7], r["id"] or 0))
         print("  %s %02d id %s sharp %s pck %s" % (name, i, r["id"], row["sharp"] and round(row["sharp"]), row.get("pose_pck")), flush=True)
     m.wf_refine = orig
     ids = [r["id"] or 0 for r in rows]; sh_ = [r["sharp"] for r in rows if r["sharp"]]
     met = dict(variant=name, face_mean=round(float(np.mean(ids)), 3), face_pass=round(float(np.mean([r["face_ok"] for r in rows])), 2),
-               variety=variety(files), sharp_median=round(float(np.median(sh_)), 1) if sh_ else None,
+               variety=variety(files), exposed=int(sum(1 for r in rows if (r.get("torso_skin") or 0) > 0.45)), sharp_median=round(float(np.median(sh_)), 1) if sh_ else None,
                pose_pck=round(float(np.mean([r["pose_pck"] for r in rows if "pose_pck" in r])), 3) if cfg.get("pose") else None, rows=rows)
     json.dump(met, open(f"{d}/metrics.json", "w"), indent=1)
     sheet(files, f"{d}/sheet.jpg", cols=5, w=240, labels=labels)
