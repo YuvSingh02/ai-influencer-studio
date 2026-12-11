@@ -72,11 +72,13 @@ def gate(make, tries=4, min_id=ID_CONTENT, tag=""):
 SAFE_THR = 0.35
 UNSAFE = {"FEMALE_BREAST_EXPOSED", "FEMALE_GENITALIA_EXPOSED", "MALE_GENITALIA_EXPOSED", "BUTTOCKS_EXPOSED", "ANUS_EXPOSED"}
 
+_N = {}   # own cache: sharing _T made check() skip loading the face models
+
 def safety(path):
-    if "nude" not in _T:
+    if "nude" not in _N:
         from nudenet import NudeDetector
-        _T["nude"] = NudeDetector()
-    hits = [d for d in _T["nude"].detect(path) if d["class"] in UNSAFE and d["score"] >= SAFE_THR]
+        _N["nude"] = NudeDetector()
+    hits = [d for d in _N["nude"].detect(path) if d["class"] in UNSAFE and d["score"] >= SAFE_THR]
     r = dict(ok=not hits, reason="safe" if not hits else "unsafe: " + ", ".join("%s %.2f" % (d["class"], d["score"]) for d in hits))
     log(path, dict(r, id=None), dict(tag="safety"))
     return r
