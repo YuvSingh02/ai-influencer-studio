@@ -50,6 +50,7 @@ VARIANTS = {   # body LoRAs; face pass is always v2 at 1.0, denoise 0.5 (the ide
     "B_sda08":  dict(loras=[(V2, 1.0), (REAL, 0.4), (SDA, 0.8)]),
     "C_pose":   dict(loras=[(V2, 1.0), (REAL, 0.4)], pose=0.8),
     "C_posesda": dict(loras=[(V2, 1.0), (REAL, 0.4), (SDA, 0.5)], pose=0.8),
+    "C_pose10": dict(loras=[(V2, 1.0), (REAL, 0.4)], pose=1.0),
 }
 
 # ------------------------------------------------------------------ pose library (skeletons only, never the person)
