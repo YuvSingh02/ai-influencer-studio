@@ -61,10 +61,31 @@ def _rtm():
     from rtmlib import Wholebody
     return Wholebody(mode="balanced", backend="onnxruntime", device="cuda", to_openpose=False)
 
-def skeleton_img(kp, sc, w, h):
-    from rtmlib import draw_skeleton
-    canvas = np.zeros((h, w, 3), np.uint8)
-    return draw_skeleton(canvas, kp, sc, openpose_skeleton=False, kpt_thr=0.4)
+# ControlNet pose models expect the OpenPose drawing (18 body points, standard limb colours). Dec 11 test: the
+# mmpose/COCO drawing was ignored by the ControlNet (pose match 0.07). COCO-17 -> OpenPose-18 (neck = mid-shoulders).
+_C2O = [0, None, 6, 8, 10, 5, 7, 9, 12, 14, 16, 11, 13, 15, 2, 1, 4, 3]
+_LIMBS = [(1, 2), (1, 5), (2, 3), (3, 4), (5, 6), (6, 7), (1, 8), (8, 9), (9, 10), (1, 11), (11, 12), (12, 13), (1, 0), (0, 14), (14, 16), (0, 15), (15, 17)]
+_COLS = [(255, 0, 0), (255, 85, 0), (255, 170, 0), (255, 255, 0), (170, 255, 0), (85, 255, 0), (0, 255, 0), (0, 255, 85), (0, 255, 170),
+         (0, 255, 255), (0, 170, 255), (0, 85, 255), (0, 0, 255), (85, 0, 255), (170, 0, 255), (255, 0, 255), (255, 0, 170), (255, 0, 85)]
+
+def skeleton_img(kp, sc, w, h, thr=0.4):
+    import cv2, math
+    k, c = kp[0][:17], sc[0][:17]
+    op = np.zeros((18, 2)); ok = np.zeros(18, bool)
+    for o, ci in enumerate(_C2O):
+        if ci is None:
+            if c[5] > thr and c[6] > thr: op[o] = (k[5] + k[6]) / 2; ok[o] = True
+        elif c[ci] > thr: op[o] = k[ci]; ok[o] = True
+    canvas = np.zeros((h, w, 3), np.uint8); sw = max(2, int(min(w, h) / 160))
+    for n, (a, b) in enumerate(_LIMBS):
+        if not (ok[a] and ok[b]): continue
+        (x1, y1), (x2, y2) = op[a], op[b]; mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        L = math.hypot(x1 - x2, y1 - y2); ang = math.degrees(math.atan2(y1 - y2, x1 - x2))
+        poly = cv2.ellipse2Poly((int(mx), int(my)), (int(L / 2), sw * 2), int(ang), 0, 360, 1)
+        cv2.fillConvexPoly(canvas, poly, [int(v * 0.6) for v in _COLS[n][::-1]])
+    for o in range(18):
+        if ok[o]: cv2.circle(canvas, (int(op[o][0]), int(op[o][1])), sw * 2, _COLS[o][::-1], -1)
+    return canvas
 
 def poses(n=40):
     """Download free-licence (CC0 / public domain) photos of people, keep single-person shots with a clear body,
@@ -172,7 +193,14 @@ def run(name):
         tk = None
         if cfg.get("pose"):
             pn, tk, ts, pid = pose_for(i, w, h); wf = wf_pose(wf, pn, cfg["pose"])
-        out = post(wf)[0]; dst = f"{d}/{i:02d}.png"; shutil.copy(out, dst)
+        dst = f"{d}/{i:02d}.png"
+        for t in range(3):   # safety gate: an image with exposed nudity is never kept (regenerate with a new seed)
+            if t: wf["9"]["inputs"]["seed"] += 1000
+            out = post(wf)[0]; shutil.copy(out, dst)
+            sf = qc.safety(dst)
+            if sf["ok"]: break
+            print("  SAFETY reject", name, i, sf["reason"], flush=True); os.remove(dst)
+        if not sf["ok"]: continue
         m.face_detail(dst, pr, [(V2, 1.0)])
         r = qc.check(dst); row = dict(i=i, emo=emo, framing=fr, id=r["id"], face_ok=r["ok"], reason=r["reason"])
         row["sharp"] = bg_sharpness(dst, f"{name}_{i}"); row["torso_skin"] = exposure(dst, f"{name}_{i}")

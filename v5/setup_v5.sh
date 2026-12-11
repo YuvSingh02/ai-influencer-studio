@@ -28,7 +28,7 @@ cat /workspace/dl_v5.txt | xargs -P 6 -n 2 sh -c 'wget -nv -c -P '"$M"'/$0 $1'
 G=https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models
 wget -nv -c -P $M/onnx $G/face_detection_yunet/face_detection_yunet_2023mar.onnx
 wget -nv -c -P $M/onnx $G/face_recognition_sface/face_recognition_sface_2021dec.onnx
-/venv/main/bin/pip install -q opencv-python-headless rtmlib onnxruntime-gpu
+/venv/main/bin/pip install -q opencv-python-headless rtmlib onnxruntime-gpu nudenet
 # code
 cd /workspace && [ -d ai-influencer-studio ] || git clone -q https://github.com/YuvSingh02/ai-influencer-studio.git
 cd ai-influencer-studio && git pull -q

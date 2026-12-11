@@ -67,6 +67,20 @@ def gate(make, tries=4, min_id=ID_CONTENT, tag=""):
     print("  QC %s: no take passed, best id %s -> REVIEW" % (tag, best[1]["id"]), flush=True)
     return best[0], dict(best[1], ok=False, reason="failed after %d tries: %s" % (tries, best[1]["reason"]))
 
+# ------------------------------------------------------------------ safety gate (clothed, non-explicit content only)
+# NudeNet detector (MIT). Any exposed breast / genitalia / buttocks / anus above SAFE_THR -> reject and regenerate.
+SAFE_THR = 0.35
+UNSAFE = {"FEMALE_BREAST_EXPOSED", "FEMALE_GENITALIA_EXPOSED", "MALE_GENITALIA_EXPOSED", "BUTTOCKS_EXPOSED", "ANUS_EXPOSED"}
+
+def safety(path):
+    if "nude" not in _T:
+        from nudenet import NudeDetector
+        _T["nude"] = NudeDetector()
+    hits = [d for d in _T["nude"].detect(path) if d["class"] in UNSAFE and d["score"] >= SAFE_THR]
+    r = dict(ok=not hits, reason="safe" if not hits else "unsafe: " + ", ".join("%s %.2f" % (d["class"], d["score"]) for d in hits))
+    log(path, dict(r, id=None), dict(tag="safety"))
+    return r
+
 if __name__ == "__main__":   # python qc.py img1.png img2.png ...  -> scores
     import sys
     for p in sys.argv[1:]: print(p, check(p))
