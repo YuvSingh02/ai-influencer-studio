@@ -9,6 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - `v3/build_v31.py`, `v3/qc_exp.py`, `v3/ckpt_gate.py`, `v3/train_photo_v31.yaml`, `v3/v31_settings.json`: gated v3.1 dataset, recipe test, checkpoint gate. v3.1 reached 0.457 at step 2000 (< 0.47) and is not used; content uses the v2 recipe + gate.
 - `v4/mira4.py studio`: white-studio catalog (front / three-quarter / side / back) with face gate and garment gate (colour Delta E <= 10 + pattern ratio, clothing pixels only).
 - `v3/scenes.py`: real-location compositing (shelved by owner decision; kept for research).
+- `v5/setup_v5.sh`, `v5/bench.py`: Goal 1 benchmark (20 fixed shots; face gate, DINOv2 variety, background sharpness, pose PCK).
+  Results Dec 11: A_base face 0.468 / 70% pass; ControlNet pose 0.8 -> 40% pass, pose match 0.07; pose 1.0 -> 30%, 0.08
+  (Z-Image ControlNet Union ignores the skeleton). Work continues in github.com/YuvSingh02/ai-influencer-flux.
+- `v3/qc.py safety()`: NudeNet gate - images with exposed nudity are deleted and regenerated (Instagram / brand content).
 - `v3/README.md`, `v4/README.md`: copy-paste guides. `v3/face_audit.py` + `docs/AUDIT_face_identity.md`: face identity audit (v3 drift found).
 - v3 final LoRA (step 3400): 48-image emotion dataset + 19 everyday-outfit images (`dataset_v3b`), natural-body prompt; carousels use body 0.65 + face pass 1.0. Weights on Hugging Face `v3/mira_v3.safetensors`.
 - v4 `wear`: exact garment try-on with FASHN VTON v1.5 (Apache-2.0) + refine + face pass; varied poses per take (`WEAR_SHOTS`).
